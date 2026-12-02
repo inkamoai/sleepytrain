@@ -1495,7 +1495,7 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
   }
 
   // ---------- informazioni ----------
-  const APP_VERSION = "2.13.0";
+  const APP_VERSION = "2.13.1";
   function openInfo() {
     selected = null;
     $("win").innerHTML = `
@@ -2133,7 +2133,8 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
     if (ai.state !== "unknown") return ai.state;
     try {
       if (!navigator.gpu) { ai.state = "unsupported"; ai.why = "il browser di questo telefono non ha WebGPU"; return ai.state; }
-      const ad = await navigator.gpu.requestAdapter();
+      const ad = await Promise.race([navigator.gpu.requestAdapter(), new Promise((r) => setTimeout(() => r("slow"), 6000))]);
+      if (ad === "slow") { ai.state = "unsupported"; ai.why = "la grafica del telefono non risponde"; return ai.state; }
       if (!ad) { ai.state = "unsupported"; ai.why = "la grafica di questo telefono non è disponibile per l'IA"; return ai.state; }
       if (navigator.deviceMemory && navigator.deviceMemory < 4) { ai.state = "unsupported"; ai.why = "questo telefono ha poca memoria"; return ai.state; }
       ai.model = ad.features && ad.features.has("shader-f16") ? AI_MODELS.f16 : AI_MODELS.f32;
@@ -2156,6 +2157,7 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
   }
   function aiBar(html) { const el = $("chatai"); el.hidden = !html; el.innerHTML = html || ""; }
   async function aiShowBar() {
+    if (ai.state === "unknown") aiBar(`<span class="muted">🧠 Controllo se questo telefono può usare SleepyTrain AI…</span>`);
     const st = await aiCheck();
     if (ai.state === "ready") { aiBar(`<div class="row"><span>🧠 <b>SleepyTrain AI attiva</b> sul telefono (Qwen 3.5, anche offline)</span><button type="button" class="btn" id="aioff">Spegni</button></div>`); $("aioff").onclick = aiTurnOff; return; }
     if (ai.state === "loading") return;
