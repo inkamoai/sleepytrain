@@ -188,6 +188,13 @@ input[type=date], select { background: var(--panel-2); border: 1px solid var(--l
 .qchip { background: var(--panel-2); border: 1px solid var(--amber-dim); color: var(--fg); border-radius: 999px; padding: 5px 11px; font-size: 13px; }
 .chat-in { display: flex; gap: 6px; padding: 10px; border-top: 1px solid var(--line); }
 .chat-ic { background: none; border: 0; font-size: 18px; padding: 2px 6px; }
+.chat-ai { padding: 8px 12px; font-size: 12.5px; border-bottom: 1px solid var(--line); background: var(--panel-2); display: flex; flex-direction: column; gap: 6px; }
+.chat-ai .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.chat-ai .bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.chat-ai .bar i { display: block; height: 100%; width: 0; background: var(--amber); transition: width .3s; }
+.chat-ai .muted { color: var(--muted); }
+.ai-tag { font-size: 11px; color: var(--muted); margin-top: 4px; }
+.say.typing::after { content: "▍"; color: var(--amber); }
 .chat-close { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; font-size: 13px; color: var(--fg); }
 .rel { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
 .rel > span { font-size: 12px; color: var(--muted); }
@@ -456,12 +463,13 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
 </div>
 
 <!-- chat: the logo button is always visible; the panel opens and closes over the map or the station window -->
-<button class="chatbtn" id="chatbtn" type="button" aria-label="Chiedi a SleepyTrain" aria-expanded="false" aria-controls="chat" title="Chiedi a SleepyTrain">
+<button class="chatbtn" id="chatbtn" type="button" aria-label="SleepyTrain AI" aria-expanded="false" aria-controls="chat" title="SleepyTrain AI">
   <img src="logo.svg" alt="" width="34" height="34"><span class="chatbadge" aria-hidden="true">?</span>
 </button>
-<section class="chat" id="chat" hidden role="dialog" aria-label="Chiedi a SleepyTrain">
-  <div class="chat-h"><img src="logo.svg" alt="" width="26" height="26"><strong>Chiedi a SleepyTrain</strong><button class="chat-ic" id="chatvoice" type="button" aria-label="Voce delle risposte" aria-pressed="true">🔊</button><button class="chat-close" id="chatx" type="button" aria-label="Chiudi la chat">Chiudi ✕</button></div>
+<section class="chat" id="chat" hidden role="dialog" aria-label="SleepyTrain AI">
+  <div class="chat-h"><img src="logo.svg" alt="" width="26" height="26"><strong>SleepyTrain AI</strong><button class="chat-ic" id="chatvoice" type="button" aria-label="Voce delle risposte" aria-pressed="true">🔊</button><button class="chat-close" id="chatx" type="button" aria-label="Chiudi la chat">Chiudi ✕</button></div>
   <div class="chat-ctx" id="chatctx" hidden></div>
+  <div class="chat-ai" id="chatai" hidden></div>
   <div class="chat-log" id="chatlog" aria-live="polite"></div>
   <form class="chat-in" id="chatform" autocomplete="off"><input id="chatq" type="text" placeholder="Scrivi una domanda…" aria-label="Domanda" enterkeyhint="send"><button class="btn" type="submit">Invia</button></form>
 </section>
@@ -1487,7 +1495,7 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
   }
 
   // ---------- informazioni ----------
-  const APP_VERSION = "2.12.0";
+  const APP_VERSION = "2.13.0";
   function openInfo() {
     selected = null;
     $("win").innerHTML = `
@@ -2032,13 +2040,18 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
     // small talk: greetings, thanks, who are you
     const ft = sfold(text);
     const talk = /^ (ciao|salve|buongiorno|buonasera|buonanotte|hey|ehi)\b/.test(ft) && ft.trim().split(" ").length <= 3
-        ? "Ciao! Sono l'assistente di SleepyTrain. Chiedimi dove dormono i treni, a che ora partono, o perché un deposito è certo o probabile."
+        ? "Ciao! Sono SleepyTrain AI. Chiedimi dove dormono i treni, a che ora partono, o perché un deposito è certo o probabile."
       : /\b(grazie|perfetto|ottimo|bravo|gentile)\b/.test(ft) && ft.trim().split(" ").length <= 4 ? "Prego! Se vuoi, chiedimi altro."
-      : /\b(chi sei|come ti chiami|cosa sai fare|cosa fai)\b/.test(ft) ? "Sono l'assistente di SleepyTrain: rispondo con i dati dell'app sui depositi notturni dei treni regionali, anche senza internet. Non invento: se un dato non c'è, te lo dico."
+      : /\b(chi sei|come ti chiami|cosa sai fare|cosa fai)\b/.test(ft) ? "Sono SleepyTrain AI: rispondo con i dati dell'app sui depositi notturni dei treni regionali, anche senza internet. Non invento: se un dato non c'è, te lo dico."
       : null;
     if (talk) { chatAdd("bot", `<div class="ans"><p class="say">${esc(talk)}</p></div>`); chatSpeak(talk); chatSuggest(); return; }
-    let ans = null;
-    try { ans = smartAnswer(text, chatContext()); } catch (e) { ans = null; }
+    // with SleepyTrain AI running on the phone, the model answers (reasoning on the app's data)
+    if (ai.state === "ready" && ai.engine) { if (ai.busy) { chatAdd("bot", `<div class="ans"><p class="say">Un attimo: sto ancora rispondendo alla domanda di prima.</p></div>`); return; } ai.busy = true; aiAsk(text).then(() => { ai.busy = false; }, () => { ai.busy = false; }); return; }
+    chatAnswerRules(text);
+  }
+  function chatAnswerRules(text, pre) {
+    let ans = pre === undefined ? null : pre;
+    if (pre === undefined) { try { ans = smartAnswer(text, chatContext()); } catch (e) { ans = null; } }
     if (!ans) {
       const sorry = "Scusa, non ho capito. Dimmi una stazione, un giorno, una regione, un'azienda o un numero di treno, oppure scegli un esempio.";
       const div = chatAdd("bot", `<div class="ans"><p class="say">${esc(sorry)}</p></div>` +
@@ -2080,6 +2093,7 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
       }
       chatShowCtx();
       chatSuggest();
+      aiShowBar();
       setTimeout(() => { try { $("chatq").focus({ preventScroll: true }); } catch (e) { } }, 50);
     }
   }
@@ -2107,6 +2121,142 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
     voiceIcon();
     $("chatvoice").onclick = () => { chatVoice = !chatVoice; try { localStorage.setItem("chatVoice", chatVoice ? "1" : "0"); } catch (e) { } if (!chatVoice) try { speechSynthesis.cancel(); } catch (e) { } voiceIcon(); };
   } else $("chatvoice").hidden = true;
+  // ---------- SleepyTrain AI on the phone: an open-source model (Qwen3 1.7B, Apache 2.0) run by WebLLM ----------
+  // Downloaded once (~1 GB) and kept by the browser; then it answers offline. The data comes from the app:
+  // for each question the rule engine finds the facts (station, train, list, guide) and the model reasons on them.
+  const AI_MODELS = { f16: "Qwen3.5-2B-q4f16_1-MLC", f32: "Qwen3.5-2B-q4f32_1-MLC" };
+  const clean = (s) => String(s).replace(/<think>[\s\S]*?<\/think>/g, "").replace(/<\/?think>/g, "").replace(/\*\*|__|^#+\s*/gm, "").trim();
+  const ai = { state: "unknown", engine: null, model: null, history: [] };
+  let aiOn = false;
+  try { aiOn = localStorage.getItem("aiOn") === "1"; } catch (e) { }
+  async function aiCheck() {
+    if (ai.state !== "unknown") return ai.state;
+    try {
+      if (!navigator.gpu) { ai.state = "unsupported"; ai.why = "il browser di questo telefono non ha WebGPU"; return ai.state; }
+      const ad = await navigator.gpu.requestAdapter();
+      if (!ad) { ai.state = "unsupported"; ai.why = "la grafica di questo telefono non è disponibile per l'IA"; return ai.state; }
+      if (navigator.deviceMemory && navigator.deviceMemory < 4) { ai.state = "unsupported"; ai.why = "questo telefono ha poca memoria"; return ai.state; }
+      ai.model = ad.features && ad.features.has("shader-f16") ? AI_MODELS.f16 : AI_MODELS.f32;
+      ai.state = "available";
+    } catch (e) { ai.state = "unsupported"; ai.why = "il telefono non lo permette"; }
+    return ai.state;
+  }
+  function loadWebLLM() {
+    if (window.__webllm) return Promise.resolve(window.__webllm);
+    return new Promise((ok, ko) => {
+      // a module script: old browsers simply skip it, so the rest of the app is never affected
+      const s = document.createElement("script");
+      s.type = "module";
+      s.textContent = 'import * as w from "./ai/web-llm.js"; window.__webllm = w; window.dispatchEvent(new Event("webllm-ready"));';
+      const t = setTimeout(() => ko(new Error("timeout")), 60000);
+      window.addEventListener("webllm-ready", () => { clearTimeout(t); ok(window.__webllm); }, { once: true });
+      s.onerror = () => { clearTimeout(t); ko(new Error("load")); };
+      document.head.appendChild(s);
+    });
+  }
+  function aiBar(html) { const el = $("chatai"); el.hidden = !html; el.innerHTML = html || ""; }
+  async function aiShowBar() {
+    const st = await aiCheck();
+    if (ai.state === "ready") { aiBar(`<div class="row"><span>🧠 <b>SleepyTrain AI attiva</b> sul telefono (Qwen 3.5, anche offline)</span><button type="button" class="btn" id="aioff">Spegni</button></div>`); $("aioff").onclick = aiTurnOff; return; }
+    if (ai.state === "loading") return;
+    if (st === "unsupported") { aiBar(`<span class="muted">L'IA completa non è disponibile su questo telefono (${esc(ai.why)}): rispondo con la ricerca intelligente.</span>`); return; }
+    if (aiOn) { aiStart(false); return; }
+    aiBar(`<div class="row"><span>🧠 <b>Attiva l'IA sul telefono</b>: risposte ragionate, anche offline. Scarica circa <b>1 GB</b> una volta sola, meglio in Wi-Fi.</span><button type="button" class="btn" id="aion">Attiva</button></div>`);
+    $("aion").onclick = () => { if (confirm("Scaricare SleepyTrain AI (circa 1 GB)? Conviene essere in Wi-Fi. Il download avviene una volta sola.")) aiStart(true); };
+  }
+  async function aiStart(first) {
+    ai.state = "loading";
+    aiBar(`<div class="row"><span id="aitxt">${first ? "Scarico SleepyTrain AI…" : "Avvio SleepyTrain AI…"}</span><span id="aipct"></span></div><div class="bar"><i id="aibar"></i></div><span class="muted">Puoi continuare a fare domande: intanto rispondo con la ricerca intelligente.</span>`);
+    try {
+      try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) { }
+      const w = await loadWebLLM();
+      ai.engine = await w.CreateMLCEngine(ai.model, {
+        initProgressCallback: (r) => {
+          const p = Math.round((r.progress || 0) * 100);
+          if ($("aibar")) $("aibar").style.width = p + "%";
+          if ($("aipct")) $("aipct").textContent = p + "%";
+          if ($("aitxt") && /fetch|download|Fetching/i.test(r.text || "")) $("aitxt").textContent = "Scarico SleepyTrain AI…";
+          else if ($("aitxt") && /cache|Loading|load/i.test(r.text || "")) $("aitxt").textContent = "Preparo SleepyTrain AI…";
+        },
+      });
+      ai.state = "ready";
+      aiOn = true;
+      try { localStorage.setItem("aiOn", "1"); } catch (e) { }
+      aiShowBar();
+      if (first) chatAdd("bot", `<div class="ans"><p class="say">Fatto! Da ora rispondo ragionando con l'IA sul telefono, anche senza internet. Fammi una domanda.</p></div>`);
+    } catch (e) {
+      ai.state = "available"; ai.engine = null;
+      aiBar(`<span class="muted">Non sono riuscito ad avviare l'IA su questo telefono${e && e.message ? " (" + esc(String(e.message).slice(0, 80)) + ")" : ""}: rispondo con la ricerca intelligente. Puoi riprovare più tardi.</span>`);
+    }
+  }
+  async function aiTurnOff() {
+    aiOn = false;
+    try { localStorage.setItem("aiOn", "0"); } catch (e) { }
+    try { if (ai.engine) await ai.engine.unload(); } catch (e) { }
+    ai.engine = null; ai.state = "available";
+    aiBar(`<div class="row"><span class="muted">SleepyTrain AI spenta (il modello resta salvato sul telefono).</span><button type="button" class="btn" id="aion">Riattiva</button></div>`);
+    $("aion").onclick = () => aiStart(false);
+  }
+  const AI_SYSTEM = "Sei SleepyTrain AI, l'assistente dell'app SleepyTrain, che mostra dove dormono di notte i treni regionali in Italia (i depositi notturni). " +
+    "Rispondi sempre in italiano, in modo chiaro, cordiale e breve (al massimo 5 frasi), come se parlassi a un ferroviere. Non salutare: vai subito alla risposta. " +
+    "Ragiona sui DATI che ti do: usa solo quelli. Non inventare orari, numeri di treno, stazioni o quantità: se un'informazione non c'è nei DATI, dillo e suggerisci cosa chiedere. " +
+    "Quando serve, spiega il perché. Tipi di deposito: certo = arrivo la sera e partenza la mattina negli orari; molto probabile = parte all'alba ma la sera prima non arriva nessun treno (è arrivato a vuoto); " +
+    "probabile = resta fermo per il festivo, o stazione vicina con binari di sosta; possibile = arriva la sera ma la mattina non riparte nessun treno (conta 0); improbabile = solo binari di sosta inutilizzati (conta 0). " +
+    "Gli abbinamenti tra arrivo e partenza sono stime. Scrivi gli orari come 05:02.";
+  async function aiAsk(text) {
+    let ans = null;
+    try { ans = smartAnswer(text, chatContext()); } catch (e) { ans = null; }
+    if (ans && ans.ctx) chatCtx = { station: ans.ctx.station, train: ans.ctx.train, date: ans.ctx.date };
+    const facts = ans ? (plain(ans.title) + "\n" + plain(ans.html.replace(/<li>/g, "\n- ").replace(/<\/p>/g, "\n"))).replace(/\n{3,}/g, "\n\n").slice(0, 1400)
+      : "Nessun dato trovato per questa domanda. Argomenti che l'app conosce: depositi per stazione, giorno, regione, azienda e numero di treno; tipi di deposito; corse a vuoto; festivi; fonti degli orari.";
+    const ctx = chatContext();
+    // the verified answer of the rule engine anchors the model: it explains it, it must not contradict it
+    const base = ans ? (ans.say || plain(ans.html).split(/\.\s/).slice(0, 2).join(". ")) : "";
+    const user = (base ? `RISPOSTA DI BASE (verificata sui dati, è corretta):\n${base}\n\n` : "") +
+      `DETTAGLI DAI DATI:\n${facts}\n\n${ctx.station ? "Stazione di cui si sta parlando: " + ctx.station.n + "\n" : ""}DOMANDA: ${text}\n\n` +
+      (base ? "Rispondi partendo dalla RISPOSTA DI BASE: riformulala in modo naturale e aggiungi il perché usando solo i DETTAGLI. Non contraddirla e non aggiungere treni, orari o numeri che non ci sono."
+        : "Se i dati non bastano, dillo e suggerisci di indicare una stazione, un giorno, una regione, un'azienda o un numero di treno.");
+    const messages = [{ role: "system", content: AI_SYSTEM }, ...ai.history.slice(-2), { role: "user", content: user }];
+    const div = chatAdd("bot", `<div class="ans"><p class="say typing"></p><div class="ai-tag">🧠 SleepyTrain AI · ragiona sui dati dell'app</div></div>`);
+    const p = div.querySelector(".say");
+    p.textContent = "Sto ragionando… (sul telefono può servire anche un minuto)";
+    let out = "";
+    const t0 = Date.now();
+    try {
+      const stream = await ai.engine.chat.completions.create({ messages, stream: true, temperature: 0.2, max_tokens: 300, frequency_penalty: 0.4, extra_body: { enable_thinking: false } });
+      // read the stream by hand (no "for await": older browsers must still be able to read this file)
+      const it = stream[Symbol.asyncIterator]();
+      while (true) {
+        const step = await it.next();
+        if (step.done) break;
+        const ch = step.value;
+        out += (ch.choices && ch.choices[0] && ch.choices[0].delta && ch.choices[0].delta.content) || "";
+        p.textContent = clean(out) || "Sto ragionando… (sul telefono può servire anche un minuto)";
+        $("chatlog").scrollTop = $("chatlog").scrollHeight;
+      }
+    } catch (e) {
+      out = "";
+    }
+    p.classList.remove("typing");
+    let said = clean(out);
+    if (!said) { div.remove(); chatAnswerRules(text, ans); return; }
+    p.textContent = said;
+    ai.lastSecs = Math.round((Date.now() - t0) / 1000);
+    ai.history.push({ role: "user", content: text }, { role: "assistant", content: said });
+    chatSpeak(said);
+    // the data behind the answer, the buttons and the linked questions stay as with the rules
+    const box = div.querySelector(".ans");
+    if (ans && !ans.short) box.insertAdjacentHTML("beforeend", `<details class="more"><summary>Dati e perché</summary><div class="ans-t">${ans.title}</div><div class="ans-b">${ans.html}</div></details>`);
+    if (ans && ans.actions.length) {
+      box.insertAdjacentHTML("beforeend", `<div class="ans-a">${ans.actions.map((a, i) => `<button type="button" class="btn ans-go" data-a="${i}">${esc(a.label)}</button>`).join("")}</div>`);
+      box.querySelectorAll("button.ans-go").forEach(b => b.onclick = () => { const a = ans.actions[+b.dataset.a]; chatToggle(false); a.fn(); });
+    }
+    const rel = relatedFor(ans);
+    if (rel.length) { const r = document.createElement("div"); r.className = "rel"; r.innerHTML = `<span>Domande collegate</span>` + chatChips(rel); box.appendChild(r); bindChips(r); }
+    chatShowCtx();
+    $("chatlog").scrollTop = $("chatlog").scrollHeight;
+  }
+
   $("chatbtn").onclick = () => chatToggle();
   // touching anywhere outside the chat closes it (the logo button opens it again; the conversation stays)
   document.addEventListener(window.PointerEvent ? "pointerdown" : "touchstart", (e) => {
