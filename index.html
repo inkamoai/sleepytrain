@@ -153,6 +153,16 @@ input[type=date], select { background: var(--panel-2); border: 1px solid var(--l
 .sugg b { color: var(--amber); font-weight: 700; }
 .sugg .rg { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .sugg .none { padding: 11px 12px; color: var(--muted); font-size: 14px; }
+/* smart search: the answer on top of the town list */
+.sugg.has-ans { max-height: 70vh; }
+.ans { padding: 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; line-height: 1.45; border-bottom: 1px solid var(--line); }
+.ans-t { font-family: var(--f-display); font-weight: 700; font-size: 16px; color: var(--amber); }
+.ans-b p { margin: 0 0 6px; }
+.ans-b ul { margin: 0 0 6px; padding-left: 18px; }
+.ans-b li { margin-bottom: 4px; }
+.ans-b a { color: var(--amber); }
+.ans-a { display: flex; gap: 6px; flex-wrap: wrap; }
+.sugg button.ans-go { display: inline-block; width: auto; border: 1px solid var(--amber-dim); padding: 6px 12px; font-size: 14px; }
 .mapfilters select { flex: 0 1 auto; border-radius: 8px; padding: 8px; background: rgba(17, 26, 44, .92); }
 
 .panel { background: var(--panel); min-width: 0; overflow-y: auto; max-height: calc(100vh - 58px);
@@ -376,7 +386,7 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
     <div class="loading" id="loading">Caricamento orari…</div>
     <div class="mapfilters">
       <div class="qwrap">
-        <input id="q" placeholder="Cerca città o stazione…" autocomplete="off" autocorrect="off" spellcheck="false"
+        <input id="q" placeholder="Cerca città, treno o fai una domanda…" autocomplete="off" autocorrect="off" spellcheck="false"
           role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sugg" aria-label="Cerca stazione">
         <div class="sugg" id="sugg" role="listbox" hidden></div>
       </div>
@@ -1425,7 +1435,7 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
   }
 
   // ---------- informazioni ----------
-  const APP_VERSION = "2.8.0";
+  const APP_VERSION = "2.9.0";
   function openInfo() {
     selected = null;
     $("win").innerHTML = `
@@ -1534,19 +1544,32 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
     if (i < 0 || f.length !== name.length) return esc(name);
     return esc(name.slice(0, i)) + "<b>" + esc(name.slice(i, i + v.length)) + "</b>" + esc(name.slice(i + v.length));
   }
+  let suggAns = null;
   function showSugg() {
     const q = $("q").value, box = $("sugg");
-    suggList = searchStations(q); suggAct = suggList.length ? 0 : -1;
     if (!fold(q)) { hideSugg(); return; }
-    box.innerHTML = suggList.length
-      ? suggList.map((s, i) => `<button type="button" role="option" data-i="${i}" class="${i === suggAct ? "act" : ""}"><span>${hiName(s.n, q)}</span><span class="rg">${esc(s.r === "Estero" ? "Estero" : s.r)}</span></button>`).join("")
-      : `<div class="none">Nessuna città trovata</div>`;
+    // a question (more than a plain town name) gets an answer first; town suggestions follow
+    let ans = null;
+    try { ans = smartAnswer(q); } catch (e) { ans = null; }
+    const plain = searchStations(q);
+    const isName = plain.length && fold(plain[0].n) === fold(q);
+    suggList = fold(q).split(" ").length > 2 && ans ? plain.slice(0, 3) : plain;
+    suggAct = !ans || isName ? (suggList.length ? 0 : -1) : -1;
+    suggAns = ans;
+    box.classList.toggle("has-ans", !!ans);
+    box.innerHTML = (ans ? `<div class="ans"><div class="ans-t">${ans.title}</div><div class="ans-b">${ans.html}</div>` +
+        (ans.actions.length ? `<div class="ans-a">${ans.actions.map((a, i) => `<button type="button" class="btn ans-go" data-a="${i}">${esc(a.label)}</button>`).join("")}</div>` : "") + `</div>` : "") +
+      (suggList.length
+        ? suggList.map((s, i) => `<button type="button" role="option" data-i="${i}" class="opt${i === suggAct ? " act" : ""}"><span>${hiName(s.n, q)}</span><span class="rg">${esc(s.r === "Estero" ? "Estero" : s.r)}</span></button>`).join("")
+        : ans ? "" : `<div class="none">Nessuna città trovata · scrivi <b>aiuto</b> per vedere cosa puoi chiedere</div>`);
     box.hidden = false; $("q").setAttribute("aria-expanded", "true");
     // click (not touch start) so a finger can still scroll the list
-    box.querySelectorAll("button").forEach(b => { b.onclick = () => pickStation(suggList[+b.dataset.i]); });
+    box.querySelectorAll("button.opt").forEach(b => { b.onclick = () => pickStation(suggList[+b.dataset.i]); });
+    box.querySelectorAll("button.ans-go").forEach(b => { b.onclick = () => { const a = ans.actions[+b.dataset.a]; hideSugg(); $("q").blur(); a.fn(); }; });
+    box.querySelectorAll("a[data-st]").forEach(a => { a.onclick = (e) => { e.preventDefault(); const st = DATA.st[+a.dataset.st]; const p = parseQ(q); hideSugg(); goNight(p.date || night); pickStation(st); }; });
   }
   function hideSugg() { $("sugg").hidden = true; $("q").setAttribute("aria-expanded", "false"); }
-  function markSugg() { $("sugg").querySelectorAll("button").forEach((b, i) => b.classList.toggle("act", i === suggAct)); const a = $("sugg").querySelector(".act"); if (a) a.scrollIntoView({ block: "nearest" }); }
+  function markSugg() { $("sugg").querySelectorAll("button.opt").forEach((b, i) => b.classList.toggle("act", i === suggAct)); const a = $("sugg").querySelector(".act"); if (a) a.scrollIntoView({ block: "nearest" }); }
   function pickStation(st) {
     if (!st) return;
     hideSugg();
@@ -1568,9 +1591,263 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
     if ($("sugg").hidden && e.key !== "Enter") return;
     if (e.key === "ArrowDown") { e.preventDefault(); suggAct = Math.min(suggList.length - 1, suggAct + 1); markSugg(); }
     else if (e.key === "ArrowUp") { e.preventDefault(); suggAct = Math.max(0, suggAct - 1); markSugg(); }
-    else if (e.key === "Enter") { e.preventDefault(); if ($("sugg").hidden) showSugg(); pickStation(suggList[Math.max(0, suggAct)]); }
+    else if (e.key === "Enter") {
+      e.preventDefault();
+      if ($("sugg").hidden) showSugg();
+      if (suggAct >= 0) pickStation(suggList[suggAct]);
+      else if (suggAns && suggAns.actions.length) { const a = suggAns.actions[0]; hideSugg(); $("q").blur(); a.fn(); }
+      else if (!suggAns && suggList.length) pickStation(suggList[0]);
+    }
     else if (e.key === "Escape") { hideSugg(); }
   });
+
+  // ---------- ricerca intelligente: domande sui dati dell'app (offline, senza IA) ----------
+  // Understands station, day, region, company, train number and the kind of question, and answers
+  // from the app's own data, explaining why each depot has its level.
+  const sfold = (t) => " " + fold(String(t || "")).replace(/\bsan(ta|to|t)?\b/g, "s").replace(/\bc le\b/g, "centrale") + " ";
+  const WDN = ["domenica", "lunedi", "martedi", "mercoledi", "giovedi", "venerdi", "sabato"];
+  const OPALIAS = [[/trenitalia tper|\btper\b|\bfer\b/, "Trenitalia Tper"], [/\btrenitalia\b/, "Trenitalia"], [/\btrenord\b|ferrovienord/, "Trenord"],
+    [/\btua\b|sangritana/, "TUA"], [/\bsad\b|venosta/, "SAD"], [/\btft\b/, "TFT"], [/trentino trasporti/, "Trentino Trasporti"],
+    [/\beav\b|circumvesuviana|cumana|circumflegrea/, "EAV"], [/\barst\b/, "ARST"], [/\bfse\b|sud est/, "FSE"], [/gargano|\bfdg\b/, "Ferrovie del Gargano"],
+    [/ferrotramviaria|nord barese|\bfnb\b/, "Ferrotramviaria"], [/\bfal\b|appulo/, "FAL"], [/circumetnea|\bfce\b/, "Circumetnea"],
+    [/ferrovie della calabria|\bfdc\b/, "Ferrovie della Calabria"], [/vigezzina|\bssif\b/, "SSIF Vigezzina"], [/\bfcu\b|centrale umbra/, "FCU"]];
+  const LVWORDS = [[/molto probabil/, 4], [/improbabil/, 1], [/incert|non cert/, 0], [/\bcert|sicur/, 5], [/possibil/, 2], [/probabil/, 3]];
+  const STOP = new Set(("di da del della dei degli delle il lo la le gli un una uno e ed a ad al alla ai in con per su sul nel nella che chi cosa come quando quanti quante " +
+    "quale quali dove perche mai treno treni deposito depositi stazione stazioni notte stanotte stasera oggi domani ieri dopodomani questa prossimo prossima " +
+    "dorme dormono partono parte arriva arrivano prima primo ultimo ultima sosta soste piu lunga lunghe orari orario mattina sera elenco lista mostra dimmi " +
+    "certi certo sicuri probabili probabile possibili possibile improbabili improbabile molto incerti " + WDN.join(" ")).split(" "));
+  let STIDX = null;
+  const stIndex = () => STIDX || (STIDX = DATA.st.map(st => ({ st, names: [st.n, ...(st.aka || [])].map(n => sfold(n).trim()) })));
+  function findStationIn(f) {
+    let best = null;
+    for (const x of stIndex()) for (const nm of x.names) {
+      if (nm.length >= 3 && f.includes(" " + nm + " ") && (!best || nm.length > best.len || (nm.length === best.len && x.st.t < best.st.t))) best = { st: x.st, len: nm.length };
+    }
+    if (best) return best.st;
+    // one word of the question = first word of a station name ("bari" -> Bari Centrale): the main station
+    const words = f.trim().split(" ").filter(w => w.length >= 4 && !STOP.has(w));
+    let cand = [];
+    for (const w of words) for (const x of stIndex()) if (x.names.some(nm => nm.split(" ")[0] === w)) cand.push(x.st);
+    if (!cand.length) return null;
+    const ed = effective(night).d;
+    cand.sort((a, b) => a.t - b.t || nightOf(b, ed).count - nightOf(a, ed).count);
+    return cand[0];
+  }
+  function parseQ(q) {
+    const f = sfold(q), r = { f };
+    const base = currentNight();
+    if (/dopodomani/.test(f)) r.date = addDays(base, 2);
+    else if (/\bdomani\b/.test(f)) r.date = addDays(base, 1);
+    else if (/\bieri\b/.test(f)) r.date = addDays(base, -1);
+    else if (/\b(oggi|stanotte|stasera|questa notte|adesso|ora)\b/.test(f)) r.date = base;
+    const dm = q.match(/\b(\d{1,2})[\/.\-](\d{1,2})(?:[\/.\-](\d{2,4}))?\b/);
+    if (dm) {
+      const d = +dm[1], m = +dm[2]; let y = dm[3] ? +dm[3] : (m <= 6 ? 2027 : 2026); if (y < 100) y += 2000;
+      if (d >= 1 && d <= 31 && m >= 1 && m <= 12) r.date = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    }
+    WDN.forEach((w, i) => {
+      if (r.date || !new RegExp("\\b" + w).test(f)) return;
+      let x = base;
+      for (let k = 0; k < 7 && new Date(x + "T12:00:00Z").getUTCDay() !== i; k++) x = addDays(x, 1);
+      r.date = x;
+    });
+    const tn = q.replace(/\b\d{1,2}[\/.\-]\d{1,2}([\/.\-]\d{2,4})?\b/g, " ").match(/\b(\d{3,6})\b/);
+    if (tn) r.train = tn[1];
+    for (const [rx, op] of OPALIAS) if (OPS[op] && rx.test(f)) { r.op = op; break; }
+    for (const g of DATA.regions) {
+      const gf = sfold(g.n).trim(), first = gf.split(" ")[0];
+      if (f.includes(" " + gf + " ") || (first.length > 4 && f.includes(" " + first + " "))) { r.region = g.n; break; }
+    }
+    for (const [rx, l] of LVWORDS) if (rx.test(f)) { r.level = l; break; }
+    r.station = findStationIn(f);
+    if (r.station && r.region && sfold(r.station.n).includes(sfold(r.region).trim())) r.region = null; // "Gravina in Puglia"
+    r.why = /\b(perche|come mai|motivo|spiega|significa|vuol dire|cos e|cosa e|che cos|cosa sono|come funziona|come si|come mai|a cosa serve)\b/.test(f);
+    r.first = /prima partenza|primo treno|primi treni|parte prima|partenze del mattino|parte per prim|prime partenze/.test(f);
+    r.last = /ultimo arrivo|ultimo treno|ultimi arrivi|arriva per ultim|ultimi treni/.test(f);
+    r.longest = /piu lung|piu ore|fermo di piu|sosta massima/.test(f);
+    r.help = /\b(aiuto|help|esempi|cosa posso chiedere|cosa chiedere|come si usa la ricerca)\b/.test(f);
+    return r;
+  }
+  const nightLabel = (d) => `${fmtDay(d, { weekday: "short", day: "numeric", month: "short" })} → ${fmtDay(addDays(d, 1), { weekday: "short", day: "numeric", month: "short" })}`;
+  const mappedNote = (d) => effective(d).mapped ? `<p class="lonely">Questa data è fuori dal periodo degli orari (14 novembre – 12 dicembre 2026): uso la stessa notte della settimana dentro il periodo.</p>` : "";
+  const tnum = (n) => n && n !== "—" ? `il treno ${esc(n)}` : "un treno";
+  const lvName = (l) => "deposito " + LV[l].n;
+  const nt = (c) => c + (c === 1 ? " treno" : " treni");
+  function goNight(d) { if (d && d !== night) { night = d; render(); } }
+
+  // why a station has its trains, category by category, with real examples from that night
+  function reasons(n) {
+    const out = [];
+    for (const o of n.byOp) {
+      const op = esc(o.op), lines = [];
+      if (o.pairs.length) {
+        const p = o.pairs[0];
+        lines.push(`<b>${nt(o.pairs.length)} in ${lvName(5)}</b>: negli orari ${op} questi treni finiscono la corsa qui la sera e la mattina dopo ne partono altrettanti da qui. Esempio: ${tnum(p[0])} arriva alle ${p[1]} da ${esc(p[2])}; ${tnum(p[3])} riparte alle ${p[4]} per ${esc(p[5])} (sosta ${dur(p[6])}).`);
+      }
+      if (o.dep.length) {
+        const x = o.dep[0];
+        lines.push(`<b>${nt(o.dep.length)} in ${lvName(4)}</b>: ${tnum(x[0])} parte alle ${x[1]} per ${esc(x[2])}, ma la sera prima nessun treno ${op} arriva qui. Il convoglio quindi c'era già: ci è arrivato con una corsa a vuoto, che negli orari pubblici non compare.`);
+      }
+      if (o.long.length) {
+        const p = o.long[0];
+        lines.push(`<b>${nt(o.long.length)} in ${lvName(3)}</b>: ${tnum(p[0])} arriva alle ${p[1]} da ${esc(p[2])}; il giorno dopo è festivo e da qui non parte nessun treno, quindi resta fermo fino a ${esc(fmtDay(p[9], { weekday: "long" }))} alle ${p[4]} (${tnum(p[3])} per ${esc(p[5])}), circa ${dur(p[6])}.`);
+      }
+      for (const p of o.pd) {
+        const l = p.lv === "c" ? 5 : p.lv === "p" ? 3 : 1;
+        lines.push(`<b>${lvName(l)}${l === 1 ? " (0 treni contati)" : ` (circa ${p.n || 1} ${p.n === 1 ? "treno" : "treni"})`}</b>: ${p.why.map(esc).join("; ") || "dedotto dai binari di sosta"}.`);
+      }
+      if (o.arr.length) {
+        const a = o.arr[0];
+        lines.push(`<b>${nt(o.arr.length)} in ${lvName(2)} (contati 0)</b>: ${tnum(a[0])} arriva alle ${a[1]} da ${esc(a[2])}, ma la mattina dopo da qui non parte nessun treno ${op}. Forse riparte a vuoto verso un'altra stazione, oppure è un errore degli orari: per prudenza non lo contiamo.`);
+      }
+      if (lines.length) out.push(`<p><b>${op}</b></p><ul>${lines.map(l => `<li>${l}</li>`).join("")}</ul>`);
+    }
+    return out.join("");
+  }
+  function stationAnswer(st, r) {
+    const d = r.date || night, ed = effective(d).d, n = nightOf(st, ed, r.op || "");
+    const act = [{ label: "Apri la scheda", fn: () => { goNight(d); pickStation(st); } }];
+    const head = `${esc(st.n)} · notte ${esc(nightLabel(d))}`;
+    const all = [].concat(...n.byOp.map(o => [...o.pairs.map(p => ({ a: p[1], ad: p[2], an: p[0], d: p[4], dd: p[5], dn: p[3], w: p[6], op: o.op })),
+      ...o.long.map(p => ({ a: p[1], ad: p[2], an: p[0], d: p[4], dd: p[5], dn: p[3], w: p[6], op: o.op, hol: p[9] }))]));
+    const deps = [].concat(...n.byOp.map(o => [...o.pairs.map(p => ({ t: p[4], n: p[3], to: p[5], op: o.op })), ...o.dep.map(x => ({ t: x[1], n: x[0], to: x[2], op: o.op }))]))
+      .sort((a, b) => evOrder(a.t) - evOrder(b.t));
+    const arrs = [].concat(...n.byOp.map(o => [...o.pairs.map(p => ({ t: p[1], n: p[0], from: p[2], op: o.op })), ...o.arr.map(a => ({ t: a[1], n: a[0], from: a[2], op: o.op })),
+      ...o.long.map(p => ({ t: p[1], n: p[0], from: p[2], op: o.op }))])).sort((a, b) => evOrder(b.t) - evOrder(a.t));
+    let body = "";
+    if (r.first) body = deps.length ? `<p>La prima partenza del mattino è ${tnum(deps[0].n)} (${esc(deps[0].op)}) alle <b>${deps[0].t}</b> per ${esc(deps[0].to)}.</p>` +
+      (deps.length > 1 ? `<p class="lonely">Poi: ${deps.slice(1, 5).map(x => `${x.t} ${esc(x.n)} per ${esc(x.to)}`).join(" · ")}</p>` : "")
+      : `<p>Da qui la mattina non parte nessun treno da un deposito notturno in questa notte.</p>`;
+    else if (r.last) body = arrs.length ? `<p>L'ultimo treno che arriva per restare la notte è ${tnum(arrs[0].n)} (${esc(arrs[0].op)}) alle <b>${arrs[0].t}</b> da ${esc(arrs[0].from)}.</p>`
+      : `<p>Nessun treno arriva qui la sera per restare la notte.</p>`;
+    else if (r.longest) {
+      const m = all.sort((a, b) => b.w - a.w)[0];
+      body = m ? `<p>La sosta più lunga è di <b>${dur(m.w)}</b>: ${tnum(m.an)} (${esc(m.op)}) arriva alle ${m.a} da ${esc(m.ad)} e ${tnum(m.dn)} riparte alle ${m.d} per ${esc(m.dd)}${m.hol ? " (dopo il giorno festivo)" : ""}.</p>`
+        : `<p>In questa notte non ci sono soste con arrivo e partenza noti.</p>`;
+    } else {
+      const parts = [[5, "certo", "certi"], [4, "molto probabile", "molto probabili"], [3, "probabile", "probabili"]]
+        .map(([l, one, many]) => [n.byOp.reduce((s, o) => s + o.lv[l], 0), one, many]).filter(x => x[0]);
+      body = n.count || n.low
+        ? `<p><b>${n.count} ${n.count === 1 ? "treno" : "treni"}</b> in deposito${parts.length ? " (" + parts.map(x => x[0] + " " + (x[0] === 1 ? x[1] : x[2])).join(", ") + ")" : ""}${n.low ? `, più ${n.low === 1 ? "1 indizio possibile o improbabile" : n.low + " indizi possibili o improbabili"} contati 0` : ""}.</p>` +
+          (deps.length ? `<p class="lonely">Prima partenza: ${deps[0].t} (${esc(deps[0].n)} per ${esc(deps[0].to)}).</p>` : "") + `<p><b>Perché:</b></p>` + reasons(n)
+        : `<p>In questa notte nessun treno${r.op ? " " + esc(r.op) : ""} risulta dormire qui: negli orari nessuna corsa finisce qui la sera e nessuna inizia qui la mattina, e non ci sono indizi di soste a vuoto.</p>`;
+    }
+    return { title: head, html: body + mappedNote(d), actions: act };
+  }
+  function trainAnswer(num, r) {
+    const d = r.date || night, ed = effective(d).d, hits = [];
+    const scan = (date) => {
+      const found = [];
+      for (const st of DATA.st) {
+        const k = st.k[date] || {};
+        for (const op in k) {
+          const [pairs, arr, dep, long] = k[op];
+          for (const p of pairs) { if (p[0] === num) found.push({ st, op, kind: "arr", p }); if (p[3] === num) found.push({ st, op, kind: "dep", p }); }
+          for (const p of (long || [])) { if (p[0] === num) found.push({ st, op, kind: "longarr", p }); if (p[3] === num) found.push({ st, op, kind: "longdep", p }); }
+          for (const x of (dep || [])) if (x[0] === num) found.push({ st, op, kind: "deponly", p: x });
+          for (const a of (arr || [])) if (a[0] === num) found.push({ st, op, kind: "arronly", p: a });
+        }
+      }
+      return found;
+    };
+    hits.push(...scan(ed));
+    if (!hits.length) {
+      const other = Object.keys(DATA.st.reduce((m, st) => { for (const dd in st.k) for (const op in st.k[dd]) { const [p, a, dp, l] = st.k[dd][op]; if ([...p, ...(l || [])].some(x => x[0] === num || x[3] === num) || (dp || []).some(x => x[0] === num) || (a || []).some(x => x[0] === num)) m[dd] = 1; } return m; }, {})).sort();
+      return { title: `Treno ${esc(num)}`, html: other.length
+        ? `<p>Nella notte ${esc(nightLabel(d))} il treno ${esc(num)} non arriva in un deposito e non parte da uno: probabilmente non circola quel giorno.</p><p class="lonely">Lo trovi per esempio nelle notti: ${other.slice(0, 6).map(x => esc(fmtDay(x, { weekday: "short", day: "numeric", month: "short" }))).join(", ")}.</p>`
+        : `<p>Il treno ${esc(num)} non risulta tra i treni che finiscono la corsa la sera o la iniziano la mattina in una stazione: probabilmente è un treno di passaggio o che viaggia di giorno, oppure è di un'azienda di cui non abbiamo gli orari.</p>`, actions: [] };
+    }
+    const li = hits.map(h => {
+      const p = h.p, op = esc(h.op), st = esc(h.st.n);
+      if (h.kind === "arr") return `Arriva a <b>${st}</b> alle ${p[1]} da ${esc(p[2])} e lì finisce la corsa: dorme a ${st} (${lvName(5)}, ${op}). La mattina il convoglio riparte, secondo la stima, come ${tnum(p[3])} alle ${p[4]} per ${esc(p[5])}; sosta ${dur(p[6])}.`;
+      if (h.kind === "dep") return `Parte da <b>${st}</b> alle ${p[4]} per ${esc(p[5])}: il convoglio ha dormito a ${st} (${lvName(5)}, ${op}), arrivato la sera prima, secondo la stima, come ${tnum(p[0])} alle ${p[1]} da ${esc(p[2])}.`;
+      if (h.kind === "longarr") return `Arriva a <b>${st}</b> alle ${p[1]} e resta fermo per il festivo fino a ${esc(fmtDay(p[9], { weekday: "long" }))} alle ${p[4]} (${lvName(3)}, ${op}).`;
+      if (h.kind === "longdep") return `Parte da <b>${st}</b> alle ${p[4]} dopo il giorno festivo: il convoglio era fermo lì dalla sera prima del festivo (${lvName(3)}, ${op}).`;
+      if (h.kind === "deponly") return `Parte da <b>${st}</b> alle ${p[1]} per ${esc(p[2])} senza che la sera prima vi arrivi un treno ${op}: il convoglio ha dormito lì arrivandoci a vuoto (${lvName(4)}).`;
+      return `Arriva a <b>${st}</b> alle ${p[1]} da ${esc(p[2])}, ma la mattina da lì non riparte nessun treno ${op} (${lvName(2)}, 0 treni contati): forse riparte a vuoto.`;
+    });
+    const st0 = hits[0].st;
+    return { title: `Treno ${esc(num)} · notte ${esc(nightLabel(d))}`, html: `<ul>${li.map(l => `<li>${l}</li>`).join("")}</ul>` +
+      `<p class="lonely">Gli orari pubblici non dicono quale convoglio fa quale corsa: l'abbinamento tra arrivo e partenza è una stima (stessa direzione, stessa linea, stessa trazione).</p>` + mappedNote(d),
+      actions: [{ label: `Apri ${st0.n}`, fn: () => { goNight(d); pickStation(st0); } }] };
+  }
+  function listAnswer(r) {
+    const d = r.date || night, ed = effective(d).d;
+    const rows = DATA.st.filter(st => (!r.region || st.r === r.region)).map(st => ({ st, n: nightOf(st, ed, r.op || "") }))
+      .map(x => ({ ...x, c: r.level == null || r.level === 0 ? x.n.count : x.n.byOp.reduce((s, o) => s + o.lv[r.level], 0) }))
+      .filter(x => r.level === 0 ? (x.n.count > x.n.sure || x.n.low) : x.c > 0).sort((a, b) => b.c - a.c);
+    const lvTot = [5, 4, 3, 2, 1].map(l => [l, rows.reduce((s, x) => s + x.n.byOp.reduce((a, o) => a + o.lv[l], 0), 0)]).filter(x => x[1]);
+    const scope = [r.op, r.region].filter(Boolean).map(esc).join(" · ") || "Tutta Italia";
+    const what = r.level == null ? "depositi" : ["depositi non certi", "depositi improbabili", "depositi possibili", "depositi probabili", "depositi molto probabili", "depositi certi"][r.level];
+    const html = rows.length
+      ? `<p><b>${rows.length}</b> ${what} · ${rows.reduce((s, x) => s + (r.level && r.level <= 2 ? 0 : x.n.count), 0)} treni contati.</p>` +
+        (lvTot.length ? `<p class="lonely">${lvTot.map(([l, c]) => `${LV[l].n}: ${c}`).join(" · ")}</p>` : "") +
+        `<ul>${rows.slice(0, 15).map(x => `<li><a href="#" data-st="${DATA.st.indexOf(x.st)}">${esc(x.st.n)}</a> — ${x.n.count} ${x.n.count === 1 ? "treno" : "treni"}${x.n.low ? ` (+${x.n.low} a 0)` : ""}</li>`).join("")}</ul>` +
+        (rows.length > 15 ? `<p class="lonely">…e altri ${rows.length - 15}.</p>` : "") +
+        (r.level != null && r.level > 0 ? `<p class="lonely">${esc(FAQ_LEVEL[r.level])}</p>` : "")
+      : `<p>Nessun deposito trovato per ${scope} in questa notte.</p>`;
+    const actions = [];
+    if (r.region) actions.push({ label: `Mostra ${r.region} sulla mappa`, fn: () => { goNight(d); if (r.op && regionAllowed(r.region)) { opFilter = r.op; $("opfilter").value = r.op; updateRegionMenu(); } setRegion(r.region); drawStations(); } });
+    else if (r.op) actions.push({ label: `Mostra ${r.op} sulla mappa`, fn: () => { goNight(d); $("opfilter").value = r.op; $("opfilter").dispatchEvent(new Event("change")); } });
+    return { title: `${what[0].toUpperCase() + what.slice(1)} · ${scope} · notte ${esc(nightLabel(d))}`, html: html + mappedNote(d), actions };
+  }
+  const FAQ_LEVEL = {
+    5: "Deposito certo: negli orari un treno finisce la corsa qui la sera e un treno parte da qui la mattina dopo, entro 20 ore. È il caso più sicuro (pallino pieno).",
+    4: "Deposito molto probabile: la mattina presto (tra le 3 e le 9) parte un treno da qui, ma la sera prima non ne è arrivato nessuno. Il convoglio quindi c'era già: è arrivato con una corsa a vuoto, che gli orari non pubblicano.",
+    3: "Deposito probabile: la sera prima di una domenica o di un festivo il treno arriva e resta fermo fino al primo giorno feriale; oppure è una stazione vicina, con binari di sosta, dove probabilmente vanno a dormire i treni che la sera finiscono in un'altra stazione e la mattina non ripartono da lì.",
+    2: "Deposito possibile (contato 0): un treno arriva la sera ma la mattina da qui non riparte nessun treno. Forse va a dormire altrove con una corsa a vuoto, o è un errore degli orari, per questo non lo contiamo.",
+    1: "Deposito improbabile (contato 0): un indizio debole, oppure una stazione dove l'azienda ha binari di sosta propri (almeno 500 m) ma negli orari nessun suo treno dorme lì. Si può toccare solo ingrandendo molto la mappa."
+  };
+  // questions and answers on every part of the app
+  const FAQ = [
+    [/cos e un deposito|cosa e un deposito|deposito notturno|cosa sono i depositi|cos e sleepytrain|a cosa serve (l app|sleepytrain)/, "Cos'è un deposito notturno", "È la stazione dove un treno regionale passa la notte: la sera finisce l'ultima corsa e la mattina dopo riparte con la prima. SleepyTrain mostra, per ogni notte, dove dormono i treni in Italia, quanti sono, gli orari di arrivo e di partenza, la sosta, l'azienda e il tipo di treno."],
+    [/come (calcol|si calcola|funziona)|come fate|metodo|da dove (vengono|prendete)|fonti|dati (vengono|presi)/, "Come sono calcolati i depositi", "Per ogni stazione e ogni azienda cerco negli orari pubblici i treni che la sera finiscono la corsa lì senza ripartire, e quelli che la mattina dopo iniziano la corsa lì senza essere arrivati da un'altra stazione. Arrivi e partenze vengono abbinati, e la differenza di orario è la sosta. Fonti: orario ufficiale Trenitalia (Punto di Accesso Nazionale del Ministero), GTFS di Trenord, EAV, ARST e Trentino Trasporti, open data della Regione Puglia (FSE, Gargano, Ferrotramviaria), orari PDF per le altre aziende."],
+    [/\bcert/, "Deposito certo", FAQ_LEVEL[5]],
+    [/molto probabil/, "Deposito molto probabile", FAQ_LEVEL[4]],
+    [/improbabil/, "Deposito improbabile", FAQ_LEVEL[1]],
+    [/possibil/, "Deposito possibile", FAQ_LEVEL[2]],
+    [/probabil/, "Deposito probabile", FAQ_LEVEL[3]],
+    [/livell|tipi di deposito|scala|cinque/, "I cinque tipi di deposito", `${FAQ_LEVEL[5]} ${FAQ_LEVEL[4]} ${FAQ_LEVEL[3]} ${FAQ_LEVEL[2]} ${FAQ_LEVEL[1]}`],
+    [/tratteggi|puntin|cerchi|pallin|colori|legenda|anello/, "Pallini, cerchi e colori sulla mappa", "Il colore è quello dell'azienda; più treni ci sono, più il segno è grande. Pallino pieno: treni in deposito certo (se ci sono più aziende, il pallino è diviso a spicchi). Anello tratteggiato intorno a un pallino: oltre ai certi ci sono treni molto probabili o probabili. Cerchio tratteggiato vuoto: nessun treno certo, solo probabili. Piccolo cerchio tratteggiato: deposito possibile (0 treni). Puntino quasi trasparente: deposito improbabile (0 treni)."],
+    [/a vuoto|corse a vuoto|senza passeggeri|fuori servizio|invio materiale/, "Le corse a vuoto", "Sono gli spostamenti di un treno senza passeggeri: dal deposito alla stazione da cui parte la prima corsa, o la sera verso il deposito. Sono programmati dalle aziende ma non pubblicati negli orari per i viaggiatori. Per questo, quando un treno parte la mattina da una stazione dove la sera non è arrivato nessuno, l'app lo segna come deposito molto probabile: il treno c'era, ma il suo arrivo non si vede."],
+    [/non riparte|non parte la mattina|resta li|perche (sparisc|non c e|manca)/, "Perché un treno arriva ma non riparte", "Se un treno finisce la corsa la sera e la mattina da quella stazione non parte nessun treno della stessa azienda, il convoglio probabilmente va a dormire altrove con una corsa a vuoto, oppure è un errore degli orari. L'app lo mostra come deposito possibile e non lo conta."],
+    [/sabato|domenica|festiv|weekend|fine settimana|8 dicembre/, "Sabato, domenica e festivi", "La sera prima di una domenica o di un festivo molte aziende sopprimono le prime corse del mattino (per esempio Ferrovie del Gargano: nessun treno la domenica). Il treno arrivato la sera resta fermo fino al primo giorno feriale: l'app lo segna come deposito probabile, con la sosta reale, per esempio 33 ore dal sabato sera al lunedì mattina."],
+    [/20 ore|venti ore|limite di sosta|sosta massima/, "Perché al massimo 20 ore", "Un arrivo e una partenza vengono abbinati come deposito certo solo se la sosta non supera 20 ore. Soste più lunghe di solito sono errori o treni che si spostano altrove; fanno eccezione le notti prima dei festivi, che sono gestite a parte come deposito probabile."],
+    [/abbin|stima|quale treno riparte|stesso treno|convoglio fisico|coppie/, "Come viene abbinato arrivo e partenza", "Gli orari pubblici non dicono quale convoglio fa quale corsa. Il numero di treni che dormono in una stazione è affidabile; quale arrivo corrisponde a quale partenza è una stima. L'app preferisce, nell'ordine: il treno che riparte verso la città da cui è arrivato, poi sulla stessa linea o con lo stesso tipo di servizio, poi con la stessa trazione (diesel con diesel, elettrico con elettrico), infine in ordine di orario."],
+    [/foto|modello|materiale|rock|pop|jazz|swing|minuetto|tipo di treno/, "La foto e il modello del treno", "Quando l'orario dell'azienda indica il materiale, l'app mostra quello ('materiale indicato'). Altrimenti mostra il treno tipico per quell'azienda e quel servizio ('materiale tipico'): per esempio Pop o Jazz per i regionali Trenitalia, Rock per i Regionali Veloci, Swing o Minuetto diesel sulle linee non elettrificate."],
+    [/diesel|elettrific|non elettrificata|trazione/, "Linee non elettrificate", "Se un treno parte o arriva in una stazione raggiunta solo da binari senza linea elettrica (dati OpenStreetMap), viaggia con un treno diesel: l'app lo segnala con 'linea non elettrificata' e mostra un modello diesel."],
+    [/guarda deposito|satellit|foto aerea|mappa del deposito|binari di sosta/, "Guarda deposito e binari di sosta", "Il tasto 'Guarda deposito' apre la mappa della stazione con i binari di sosta in arancione, i binari di corsa e i marciapiedi (OpenStreetMap, funziona anche offline). Con internet puoi passare alla foto aerea delle ortofoto regionali, che si fa più nitida ingrandendo."],
+    [/binari di sosta|openstreetmap|500 m|dedott|scal/, "Depositi dedotti dai binari", "Quando in una stazione la sera finiscono più treni di quanti ne ripartano la mattina, o ne dormono più di quanti i suoi binari possano tenerne, cerco entro 30 km, sulle linee della stessa azienda, le stazioni con binari di sosta propri: diventano depositi probabili, con una stima dei treni. Le stazioni con binari di sosta propri (almeno 500 m) ma senza treni negli orari diventano depositi improbabili."],
+    [/12 dicembre|dopo il 12|cambio orario|13 dicembre|periodo|futur|gennaio|2027/, "Le date coperte", "Gli orari coprono dal 14 novembre al 12 dicembre 2026. Il 13 dicembre entra in vigore il nuovo orario: per una data successiva l'app mostra la notte dello stesso giorno della settimana dentro il periodo, come stima. I dati verranno aggiornati quando le aziende pubblicheranno i nuovi orari."],
+    [/aggiorn|nuova versione/, "Gli aggiornamenti", "Quando aggiorno SleepyTrain, la nuova versione arriva da sola la prima volta che apri l'app con internet. Non serve reinstallare niente."],
+    [/offline|senza internet|connessione/, "Senza internet", "Dopo la prima apertura con internet l'app è salvata sul telefono e funziona anche offline: mappa, orari, depositi, schede e la mappa 'Guarda deposito'. Serve internet solo per la foto aerea e per ricevere gli aggiornamenti."],
+    [/install|schermata home|scaricare|aggiungere al telefono|iphone|android/, "Mettere l'app sul telefono", "iPhone: apri il link con Safari, tocca Condividi e poi 'Aggiungi alla schermata Home'. Android: apri il link con Chrome, menu ⋮ e 'Aggiungi a schermata Home' (o 'Installa app'). Si apre a schermo intero come un'app."],
+    [/trenitalia|orario ufficiale|netex|ministero/, "Orari Trenitalia", "Dal 21 novembre 2026 i treni Trenitalia vengono dall'orario ufficiale pubblicato dal Ministero (formato NeTEx, Punto di Accesso Nazionale), con orari e giorni esatti. Prima di quella data, e per i treni che il file ufficiale non contiene, valgono i libretti regionali in PDF."],
+    [/altre aziende|binari rfi|attribuit|gargano a foggia/, "Treni di altre aziende sui binari RFI", "I libretti Trenitalia stampano anche i treni di altre aziende dove viaggiano su binari RFI (per esempio Ferrovie del Gargano tra Foggia e San Severo). L'app li riconosce da numero, stazione e orario e li assegna alla loro azienda, così non vengono contati due volte."],
+    [/non compare|non vedo|manca la stazione|non trovo|nascost/, "Perché una stazione non compare", "Una stazione compare solo se in quella notte ha treni in deposito (o indizi possibili o improbabili). Nella vista Italia si vedono le città principali: le altre compaiono aprendo la regione o ingrandendo. I depositi improbabili compaiono come puntini quasi trasparenti e si possono toccare solo ingrandendo molto. Prova anche a cercarla qui per nome."],
+    [/toccare|cliccare|non si apre|selezionabil/, "Perché alcuni punti non si aprono", "I depositi improbabili si possono toccare solo quando la mappa mostra circa 60 km o meno, per non confonderli con quelli reali. Si aprono comunque dall'elenco 'Depositi non certi' nel pannello o cercandoli qui."],
+    [/filtro|azienda selezion|regione grigia|regioni non selezionabili/, "Filtri per regione e azienda", "Scegliendo un'azienda la mappa mostra tutti i suoi depositi in Italia, e le regioni dove non ha treni diventano grigie e non selezionabili. Scegliendo una città dalla ricerca si torna a tutte le aziende e alla regione della città."],
+    [/grafico|treni fermi durante la notte|curva/, "Il grafico 'Treni fermi durante la notte'", "Mostra, ora per ora dalle 16 alle 10, quanti treni sono fermi in deposito nell'area scelta: sale la sera con gli arrivi e scende la mattina con le partenze. Contano i depositi certi, molto probabili e probabili."],
+    [/totale|conteggi|contati|quanti treni in tutto/, "Cosa contano i totali", "I totali dei treni in deposito comprendono i depositi certi, molto probabili e probabili. I depositi possibili e improbabili sono mostrati ma contati come 0, perché sono solo indizi."],
+    [/tema|chiaro|scuro|colori chiari/, "Colori chiari o scuri", "Il tasto ☀ in alto passa ai colori chiari; ☾ torna a quelli scuri. La scelta viene ricordata."],
+    [/prima partenza|prime partenze|kpi|sosta media|sosta piu lunga/, "I numeri della scheda", "Nella scheda di una stazione: treni in deposito (certi e probabili), prima partenza del mattino, sosta media e sosta più lunga tra arrivo serale e partenza del mattino."],
+  ];
+  function faqAnswer(f) {
+    let best = null;
+    for (const [rx, t, a] of FAQ) if (rx.test(f) && (!best || false)) { best = [t, a]; break; }
+    return best ? { title: esc(best[0]), html: `<p>${esc(best[1])}</p>`, actions: [] } : null;
+  }
+  const HELP = { title: "Cosa puoi chiedere", html: `<ul><li><b>Foggia sabato</b> — i treni che dormono a Foggia, con il perché</li><li><b>treno 4360</b> — dove dorme e con quale treno riparte</li><li><b>depositi Puglia stanotte</b> — l'elenco della regione</li><li><b>Gargano domenica</b> · <b>Trenord domani</b> — i depositi di un'azienda</li><li><b>prima partenza Bari</b> · <b>ultimo arrivo Lecce</b> · <b>sosta più lunga Salerno</b></li><li><b>perché Bitonto</b> · <b>perché Isernia è possibile</b></li><li><b>depositi probabili Calabria</b> · <b>improbabili Ferrotramviaria</b></li><li><b>cosa vuol dire molto probabile</b> · <b>cosa sono le corse a vuoto</b> · <b>perché il sabato cambia</b></li></ul>`, actions: [] };
+  function smartAnswer(q) {
+    if (!DATA || fold(q).length < 3) return null;
+    const r = parseQ(q);
+    if (r.help) return HELP;
+    if (r.train && !r.station) return trainAnswer(r.train, r);
+    if (r.station) return stationAnswer(r.station, r);
+    if ((r.region || r.op) && !(r.why && r.level == null && !r.region)) return listAnswer(r);
+    if (r.level != null && !r.why && /deposit|dove|quali|elenco|lista|quant/.test(r.f)) return listAnswer(r);
+    return faqAnswer(r.f) || (r.level != null ? listAnswer(r) : null);
+  }
 
   // ---------- avvio ----------
   (window.__DATA ? Promise.resolve(window.__DATA) : fetch("data.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })).then(d => {
