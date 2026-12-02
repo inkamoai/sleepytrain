@@ -467,7 +467,7 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
   <img src="logo.svg" alt="" width="34" height="34"><span class="chatbadge" aria-hidden="true">?</span>
 </button>
 <section class="chat" id="chat" hidden role="dialog" aria-label="SleepyTrain AI">
-  <div class="chat-h"><img src="logo.svg" alt="" width="26" height="26"><strong>SleepyTrain AI</strong><button class="chat-ic" id="chatvoice" type="button" aria-label="Voce delle risposte" aria-pressed="true">🔊</button><button class="chat-close" id="chatx" type="button" aria-label="Chiudi la chat">Chiudi ✕</button></div>
+  <div class="chat-h"><img src="logo.svg" alt="" width="26" height="26"><strong>SleepyTrain AI</strong><button class="chat-close" id="chatx" type="button" aria-label="Chiudi la chat">Chiudi ✕</button></div>
   <div class="chat-ctx" id="chatctx" hidden></div>
   <div class="chat-ai" id="chatai" hidden></div>
   <div class="chat-log" id="chatlog" aria-live="polite"></div>
@@ -1495,7 +1495,7 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
   }
 
   // ---------- informazioni ----------
-  const APP_VERSION = "2.13.2";
+  const APP_VERSION = "2.13.3";
   function openInfo() {
     selected = null;
     $("win").innerHTML = `
@@ -2095,30 +2095,8 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
       setTimeout(() => { try { $("chatq").focus({ preventScroll: true }); } catch (e) { } }, 50);
     }
   }
-  // ---------- voice: the chat reads its answers aloud (Italian voice of the phone); questions can be spoken ----------
-  let chatVoice = true;
-  try { chatVoice = localStorage.getItem("chatVoice") !== "0"; } catch (e) { }
-  const canSpeak = "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
-  function voiceIcon() { $("chatvoice").textContent = chatVoice ? "🔊" : "🔇"; $("chatvoice").setAttribute("aria-pressed", String(chatVoice)); $("chatvoice").title = chatVoice ? "Voce attiva: tocca per spegnerla" : "Voce spenta: tocca per accenderla"; }
-  function chatSpeak(text) {
-    if (!canSpeak || !chatVoice || !text) return;
-    try {
-      speechSynthesis.cancel();
-      // times read as people say them: "21:58" -> "21 e 58", "05:02" -> "5 e 02"
-      const t = String(text).replace(/(\d{1,2}):(\d{2})/g, (m, h, mm) => `${+h} e ${mm}`).replace(/(\d+)h (\d{2})/g, (m, h, mm) => `${h} ore e ${+mm} minuti`);
-      const u = new SpeechSynthesisUtterance(t);
-      u.lang = "it-IT";
-      const v = speechSynthesis.getVoices().find(x => /^it/i.test(x.lang));
-      if (v) u.voice = v;
-      u.rate = 1.02;
-      speechSynthesis.speak(u);
-    } catch (e) { }
-  }
-  if (canSpeak) {
-    try { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices(); } catch (e) { }
-    voiceIcon();
-    $("chatvoice").onclick = () => { chatVoice = !chatVoice; try { localStorage.setItem("chatVoice", chatVoice ? "1" : "0"); } catch (e) { } if (!chatVoice) try { speechSynthesis.cancel(); } catch (e) { } voiceIcon(); };
-  } else $("chatvoice").hidden = true;
+  // the chat is text only (voice removed at the user's request)
+  function chatSpeak() { }
   // ---------- SleepyTrain AI on the phone: an open-source model (Qwen3 1.7B, Apache 2.0) run by WebLLM ----------
   // Downloaded once (~1 GB) and kept by the browser; then it answers offline. The data comes from the app:
   // for each question the rule engine finds the facts (station, train, list, guide) and the model reasons on them.
