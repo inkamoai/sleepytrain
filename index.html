@@ -163,6 +163,35 @@ input[type=date], select { background: var(--panel-2); border: 1px solid var(--l
 .ans-b a { color: var(--amber); }
 .ans-a { display: flex; gap: 6px; flex-wrap: wrap; }
 .sugg button.ans-go { display: inline-block; width: auto; border: 1px solid var(--amber-dim); padding: 6px 12px; font-size: 14px; }
+/* chat: round logo button always visible, panel that opens above it */
+.chatbtn { position: fixed; right: 16px; bottom: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 70; width: 58px; height: 58px; border-radius: 50%;
+  border: 2px solid var(--amber); background: var(--panel); box-shadow: 0 8px 22px rgba(0, 0, 0, .45); display: grid; place-items: center; padding: 0; }
+.chatbtn img { width: 36px; height: 36px; border-radius: 9px; display: block; }
+.chatbtn .chatbadge { position: absolute; right: -2px; top: -2px; width: 20px; height: 20px; border-radius: 50%; background: var(--amber); color: #1a1203;
+  font-family: var(--f-display); font-weight: 700; font-size: 14px; line-height: 20px; text-align: center; }
+.chatbtn.on { background: var(--amber); }
+.chat { position: fixed; right: 16px; bottom: 86px; bottom: calc(86px + env(safe-area-inset-bottom, 0px)); z-index: 70; width: 400px; width: calc(100vw - 32px); width: min(400px, calc(100vw - 32px));
+  height: 560px; height: calc(100vh - 120px); height: min(560px, calc(100vh - 120px)); display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--amber-dim);
+  border-radius: 14px; box-shadow: 0 18px 44px rgba(0, 0, 0, .5); overflow: hidden; }
+.chat-h { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.chat-h img { border-radius: 6px; }
+.chat-h strong { flex: 1; font-family: var(--f-display); font-size: 18px; }
+.chat-h .close { background: none; border: 0; font-size: 24px; line-height: 1; color: var(--muted); padding: 2px 8px; }
+.chat-ctx { padding: 6px 12px; font-size: 12.5px; color: var(--muted); border-bottom: 1px solid var(--line); background: var(--panel-2); }
+.chat-ctx button { background: none; border: 0; color: var(--muted); font-size: 16px; padding: 0 4px; }
+.chat-log { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; -webkit-overflow-scrolling: touch; }
+.msg { max-width: 94%; font-size: 13.5px; }
+.msg.me { align-self: flex-end; background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px 12px 3px 12px; padding: 8px 12px; }
+.msg.bot { align-self: flex-start; }
+.msg.bot .ans { border: 1px solid var(--line); border-radius: 12px 12px 12px 3px; background: var(--bg); }
+.chips-q { display: flex; flex-wrap: wrap; gap: 6px; }
+.qchip { background: var(--panel-2); border: 1px solid var(--amber-dim); color: var(--fg); border-radius: 999px; padding: 5px 11px; font-size: 13px; }
+.chat-in { display: flex; gap: 6px; padding: 10px; border-top: 1px solid var(--line); }
+.chat-in input { flex: 1; min-width: 0; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; font-size: 16px; }
+@media (max-width: 600px) {
+  .chat { left: 8px; right: 8px; width: auto; height: 72vh; bottom: calc(82px + env(safe-area-inset-bottom, 0px)); }
+  .chatbtn { right: 12px; }
+}
 .mapfilters select { flex: 0 1 auto; border-radius: 8px; padding: 8px; background: rgba(17, 26, 44, .92); }
 
 .panel { background: var(--panel); min-width: 0; overflow-y: auto; max-height: calc(100vh - 58px);
@@ -417,6 +446,17 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
 <div class="modal" id="modal" hidden>
   <div class="win" role="dialog" aria-modal="true" aria-labelledby="wtitle" id="win"></div>
 </div>
+
+<!-- chat: the logo button is always visible; the panel opens and closes over the map or the station window -->
+<button class="chatbtn" id="chatbtn" type="button" aria-label="Chiedi a SleepyTrain" aria-expanded="false" aria-controls="chat" title="Chiedi a SleepyTrain">
+  <img src="logo.svg" alt="" width="34" height="34"><span class="chatbadge" aria-hidden="true">?</span>
+</button>
+<section class="chat" id="chat" hidden role="dialog" aria-label="Chiedi a SleepyTrain">
+  <div class="chat-h"><img src="logo.svg" alt="" width="26" height="26"><strong>Chiedi a SleepyTrain</strong><button class="close" id="chatx" type="button" aria-label="Chiudi la chat">×</button></div>
+  <div class="chat-ctx" id="chatctx" hidden></div>
+  <div class="chat-log" id="chatlog" aria-live="polite"></div>
+  <form class="chat-in" id="chatform" autocomplete="off"><input id="chatq" type="text" placeholder="Scrivi una domanda…" aria-label="Domanda" enterkeyhint="send"><button class="btn" type="submit">Invia</button></form>
+</section>
 
 <!-- shown instead of a blank screen when the app cannot start (old or missing web component) -->
 <div id="bootfail" hidden style="position:fixed;top:0;right:0;bottom:0;left:0;z-index:99;background:#0b1220;color:#e6ebf5;padding:28px 20px;font:15px/1.5 sans-serif;overflow:auto">
@@ -1110,7 +1150,11 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
     selected = null; drawStations();
   }
   $("modal").addEventListener("click", (e) => { if (e.target.id === "modal") closeWindow(); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("modal").hidden) closeWindow(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if ($("chat") && !$("chat").hidden) { $("chat").hidden = true; $("chatbtn").classList.remove("on"); $("chatbtn").setAttribute("aria-expanded", "false"); return; }
+    if (!$("modal").hidden) closeWindow();
+  });
 
   function renderWindow() {
     const st = selected; if (!st) return;
@@ -1435,7 +1479,7 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
   }
 
   // ---------- informazioni ----------
-  const APP_VERSION = "2.9.0";
+  const APP_VERSION = "2.10.0";
   function openInfo() {
     selected = null;
     $("win").innerHTML = `
@@ -1838,16 +1882,111 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
     return best ? { title: esc(best[0]), html: `<p>${esc(best[1])}</p>`, actions: [] } : null;
   }
   const HELP = { title: "Cosa puoi chiedere", html: `<ul><li><b>Foggia sabato</b> — i treni che dormono a Foggia, con il perché</li><li><b>treno 4360</b> — dove dorme e con quale treno riparte</li><li><b>depositi Puglia stanotte</b> — l'elenco della regione</li><li><b>Gargano domenica</b> · <b>Trenord domani</b> — i depositi di un'azienda</li><li><b>prima partenza Bari</b> · <b>ultimo arrivo Lecce</b> · <b>sosta più lunga Salerno</b></li><li><b>perché Bitonto</b> · <b>perché Isernia è possibile</b></li><li><b>depositi probabili Calabria</b> · <b>improbabili Ferrotramviaria</b></li><li><b>cosa vuol dire molto probabile</b> · <b>cosa sono le corse a vuoto</b> · <b>perché il sabato cambia</b></li></ul>`, actions: [] };
-  function smartAnswer(q) {
-    if (!DATA || fold(q).length < 3) return null;
+  // ctx: what the conversation is about (the open station, the last train or station asked about, the last day):
+  // a question without a place or a train ("perché è certo?", "e domani?", "prima partenza") refers to it
+  const GENERAL = /\b(cosa (vuol dire|significa|sono|e)|cos e|che cos|come funziona|come si|come calcol|in generale|spiega)\b/;
+  const HERE = /\b(qui|qua|questa|questo|questi|queste|li|la stazione|il deposito|il treno)\b/;
+  function smartAnswer(q, ctx) {
+    if (!DATA || fold(q).length < 2) return null;
+    ctx = ctx || {};
     const r = parseQ(q);
+    if (!r.date && ctx.date) r.date = ctx.date;
     if (r.help) return HELP;
-    if (r.train && !r.station) return trainAnswer(r.train, r);
-    if (r.station) return stationAnswer(r.station, r);
-    if ((r.region || r.op) && !(r.why && r.level == null && !r.region)) return listAnswer(r);
-    if (r.level != null && !r.why && /deposit|dove|quali|elenco|lista|quant/.test(r.f)) return listAnswer(r);
-    return faqAnswer(r.f) || (r.level != null ? listAnswer(r) : null);
+    const faq = faqAnswer(r.f);
+    // a follow-up ("e sabato?", "domani", "stanotte?"): only day / filler words, or starting with "e"
+    const followUp = /^ e /.test(r.f) || r.f.trim().split(" ").every(w => STOP.has(w) || /^\d/.test(w) || w.length <= 2);
+    const aboutIt = !faq || followUp || r.first || r.last || r.longest || (HERE.test(r.f) && !GENERAL.test(r.f)) || (!GENERAL.test(r.f) && r.why);
+    if (!r.station && !r.train && !r.region && !r.op && (ctx.station || ctx.train) && aboutIt) {
+      if (ctx.train && !ctx.station) r.train = ctx.train; else r.station = ctx.station;
+    }
+    const keep = (a) => a && Object.assign(a, { ctx: { station: r.station || null, train: r.train && !r.station ? r.train : null, date: r.date || null } });
+    if (r.train && !r.station) return keep(trainAnswer(r.train, r));
+    if (r.station) return keep(stationAnswer(r.station, r));
+    if ((r.region || r.op) && !(r.why && r.level == null && !r.region)) return keep(listAnswer(r));
+    if (r.level != null && !r.why && /deposit|dove|quali|elenco|lista|quant/.test(r.f)) return keep(listAnswer(r));
+    return faq || (r.level != null ? keep(listAnswer(r)) : null);
   }
+
+  // ---------- chat: the logo button is always there; questions use the open station / last subject ----------
+  let chatCtx = { station: null, train: null, date: null };
+  const chatOpen = () => !$("chat").hidden;
+  function chatContext() {
+    // the station window that is open wins over the conversation
+    const win = selected && !$("modal").hidden;
+    const st = win ? selected : chatCtx.station;
+    return { station: st, train: st ? null : chatCtx.train, date: win ? night : chatCtx.date };
+  }
+  function chatShowCtx() {
+    const c = chatContext(), el = $("chatctx");
+    const what = c.station ? esc(c.station.n) : c.train ? "treno " + esc(c.train) : "";
+    el.hidden = !what;
+    el.innerHTML = what ? `Domande su: <b>${what}</b>${c.date ? " · notte " + esc(nightLabel(c.date)) : ""} <button type="button" id="chatctxx" aria-label="Domande su tutta Italia">×</button>` : "";
+    if (what) $("chatctxx").onclick = () => { chatCtx = { station: null, train: null, date: null }; if (!$("modal").hidden) closeWindow(); chatShowCtx(); chatSuggest(); };
+  }
+  function chatChips(list) {
+    return `<div class="chips-q">${list.map(t => `<button type="button" class="qchip">${esc(t)}</button>`).join("")}</div>`;
+  }
+  function chatSuggest() {
+    const c = chatContext();
+    const ex = c.station ? ["perché questi depositi?", "prima partenza", "ultimo arrivo", "sosta più lunga", "e domani?"]
+      : c.train ? ["dove dorme?", "e sabato?"]
+      : ["depositi Puglia stanotte", "treno 4360", "Gargano domenica", "cosa vuol dire molto probabile", "cosa sono le corse a vuoto"];
+    const s = $("chatlog").querySelector(".msg.sugg-row");
+    if (s) s.remove();
+    const div = document.createElement("div");
+    div.className = "msg bot sugg-row";
+    div.innerHTML = chatChips(ex);
+    $("chatlog").appendChild(div);
+    bindChips(div);
+    $("chatlog").scrollTop = $("chatlog").scrollHeight;
+  }
+  function bindChips(root) { root.querySelectorAll(".qchip").forEach(b => b.onclick = () => chatAsk(b.textContent)); }
+  function chatAdd(cls, html) {
+    const s = $("chatlog").querySelector(".msg.sugg-row"); if (s) s.remove();
+    const div = document.createElement("div");
+    div.className = "msg " + cls;
+    div.innerHTML = html;
+    $("chatlog").appendChild(div);
+    $("chatlog").scrollTop = $("chatlog").scrollHeight;
+    return div;
+  }
+  function chatAsk(text) {
+    text = String(text || "").trim();
+    if (!text) return;
+    chatAdd("me", esc(text));
+    let ans = null;
+    try { ans = smartAnswer(text, chatContext()); } catch (e) { ans = null; }
+    if (!ans) {
+      const div = chatAdd("bot", `<div class="ans"><div class="ans-b"><p>Non ho capito la domanda. Prova a indicare una stazione, un giorno, una regione, un'azienda o un numero di treno, oppure scegli un esempio:</p></div></div>` +
+        chatChips(["aiuto", "depositi Puglia stanotte", "treno 4360", "perché il sabato cambia"]));
+      bindChips(div);
+      return;
+    }
+    if (ans.ctx) chatCtx = { station: ans.ctx.station, train: ans.ctx.train, date: ans.ctx.date };
+    const div = chatAdd("bot", `<div class="ans"><div class="ans-t">${ans.title}</div><div class="ans-b">${ans.html}</div>` +
+      (ans.actions.length ? `<div class="ans-a">${ans.actions.map((a, i) => `<button type="button" class="btn ans-go" data-a="${i}">${esc(a.label)}</button>`).join("")}</div>` : "") + `</div>`);
+    div.querySelectorAll("button.ans-go").forEach(b => b.onclick = () => { const a = ans.actions[+b.dataset.a]; chatToggle(false); a.fn(); });
+    div.querySelectorAll("a[data-st]").forEach(a => a.onclick = (e) => { e.preventDefault(); const st = DATA.st[+a.dataset.st]; chatToggle(false); goNight(chatCtx.date || night); pickStation(st); });
+    chatShowCtx();
+    chatSuggest();
+  }
+  function chatToggle(open) {
+    const want = open === undefined ? !chatOpen() : open;
+    $("chat").hidden = !want;
+    $("chatbtn").setAttribute("aria-expanded", String(want));
+    $("chatbtn").classList.toggle("on", want);
+    if (want) {
+      if (!$("chatlog").children.length) {
+        chatAdd("bot", `<div class="ans"><div class="ans-t">Ciao!</div><div class="ans-b"><p>Chiedimi dei depositi notturni: una stazione, un giorno, una regione, un'azienda, un numero di treno, oppure <b>perché</b> un deposito è certo, probabile o improbabile. Rispondo con i dati di SleepyTrain, anche senza internet.</p><p class="lonely">Se è aperta la scheda di una stazione, le domande senza nome si riferiscono a quella.</p></div></div>`);
+      }
+      chatShowCtx();
+      chatSuggest();
+      setTimeout(() => { try { $("chatq").focus({ preventScroll: true }); } catch (e) { } }, 50);
+    }
+  }
+  $("chatbtn").onclick = () => chatToggle();
+  $("chatx").onclick = () => chatToggle(false);
+  $("chatform").onsubmit = (e) => { e.preventDefault(); const v = $("chatq").value; $("chatq").value = ""; chatAsk(v); };
 
   // ---------- avvio ----------
   (window.__DATA ? Promise.resolve(window.__DATA) : fetch("data.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })).then(d => {
