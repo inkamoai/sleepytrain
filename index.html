@@ -187,6 +187,13 @@ input[type=date], select { background: var(--panel-2); border: 1px solid var(--l
 .chips-q { display: flex; flex-wrap: wrap; gap: 6px; }
 .qchip { background: var(--panel-2); border: 1px solid var(--amber-dim); color: var(--fg); border-radius: 999px; padding: 5px 11px; font-size: 13px; }
 .chat-in { display: flex; gap: 6px; padding: 10px; border-top: 1px solid var(--line); }
+.chat-ic { background: none; border: 0; font-size: 18px; padding: 2px 6px; }
+.chat-mic { padding: 6px 10px; font-size: 17px; }
+.chat-mic.rec { border-color: #e5484d; background: rgba(229, 72, 77, .18); }
+.say { margin: 0; font-size: 14.5px; line-height: 1.5; }
+details.more { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 6px; }
+details.more summary { cursor: pointer; color: var(--amber); font-size: 13px; }
+details.more .ans-t { margin-top: 6px; }
 .chat-in input { flex: 1; min-width: 0; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; font-size: 16px; }
 @media (max-width: 600px) {
   .chat { left: 8px; right: 8px; width: auto; height: 72vh; bottom: calc(82px + env(safe-area-inset-bottom, 0px)); }
@@ -452,10 +459,10 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
   <img src="logo.svg" alt="" width="34" height="34"><span class="chatbadge" aria-hidden="true">?</span>
 </button>
 <section class="chat" id="chat" hidden role="dialog" aria-label="Chiedi a SleepyTrain">
-  <div class="chat-h"><img src="logo.svg" alt="" width="26" height="26"><strong>Chiedi a SleepyTrain</strong><button class="close" id="chatx" type="button" aria-label="Chiudi la chat">×</button></div>
+  <div class="chat-h"><img src="logo.svg" alt="" width="26" height="26"><strong>Chiedi a SleepyTrain</strong><button class="chat-ic" id="chatvoice" type="button" aria-label="Voce delle risposte" aria-pressed="true">🔊</button><button class="close" id="chatx" type="button" aria-label="Chiudi la chat">×</button></div>
   <div class="chat-ctx" id="chatctx" hidden></div>
   <div class="chat-log" id="chatlog" aria-live="polite"></div>
-  <form class="chat-in" id="chatform" autocomplete="off"><input id="chatq" type="text" placeholder="Scrivi una domanda…" aria-label="Domanda" enterkeyhint="send"><button class="btn" type="submit">Invia</button></form>
+  <form class="chat-in" id="chatform" autocomplete="off"><button class="btn chat-mic" id="chatmic" type="button" aria-label="Fai la domanda a voce" title="Parla">🎤</button><input id="chatq" type="text" placeholder="Scrivi una domanda…" aria-label="Domanda" enterkeyhint="send"><button class="btn" type="submit">Invia</button></form>
 </section>
 
 <!-- shown instead of a blank screen when the app cannot start (old or missing web component) -->
@@ -1479,7 +1486,7 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
   }
 
   // ---------- informazioni ----------
-  const APP_VERSION = "2.10.0";
+  const APP_VERSION = "2.11.0";
   function openInfo() {
     selected = null;
     $("win").innerHTML = `
@@ -1718,6 +1725,7 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
   const lvName = (l) => "deposito " + LV[l].n;
   const nt = (c) => c + (c === 1 ? " treno" : " treni");
   function goNight(d) { if (d && d !== night) { night = d; render(); } }
+  const plain = (html) => { const t = document.createElement("div"); t.innerHTML = html; return t.textContent; };
 
   // why a station has its trains, category by category, with real examples from that night
   function reasons(n) {
@@ -1776,7 +1784,26 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
           (deps.length ? `<p class="lonely">Prima partenza: ${deps[0].t} (${esc(deps[0].n)} per ${esc(deps[0].to)}).</p>` : "") + `<p><b>Perché:</b></p>` + reasons(n)
         : `<p>In questa notte nessun treno${r.op ? " " + esc(r.op) : ""} risulta dormire qui: negli orari nessuna corsa finisce qui la sera e nessuna inizia qui la mattina, e non ci sono indizi di soste a vuoto.</p>`;
     }
-    return { title: head, html: body + mappedNote(d), actions: act };
+    // the spoken sentence: what a person would answer, in one or two phrases
+    const longW = all.slice().sort((a, b) => b.w - a.w)[0];
+    const when = `Nella notte tra ${fmtDay(d, { weekday: "long", day: "numeric" })} e ${fmtDay(addDays(d, 1), { weekday: "long", day: "numeric" })}`;
+    let say;
+    if (r.first) say = deps.length ? `La prima partenza da ${st.n} è il treno ${deps[0].n} alle ${deps[0].t} per ${deps[0].to}.` : `Da ${st.n} la mattina non parte nessun treno da un deposito.`;
+    else if (r.last) say = arrs.length ? `L'ultimo treno che arriva a ${st.n} per restare la notte è il ${arrs[0].n}, alle ${arrs[0].t} da ${arrs[0].from}.` : `A ${st.n} la sera non arriva nessun treno che resti per la notte.`;
+    else if (r.longest) say = longW ? `La sosta più lunga a ${st.n} è di ${dur(longW.w)}: il treno arriva alle ${longW.a} da ${longW.ad} e riparte alle ${longW.d} per ${longW.dd}.` : `A ${st.n} non ci sono soste con arrivo e partenza noti.`;
+    else if (n.count) {
+      const parts = [[5, "certo", "certi"], [4, "molto probabile", "molto probabili"], [3, "probabile", "probabili"]]
+        .map(([l, one, many]) => [n.byOp.reduce((s, o) => s + o.lv[l], 0), one, many]).filter(x => x[0]);
+      const kinds = parts.length === 1 && parts[0][0] === n.count ? (n.count === 1 ? ", " + parts[0][1] : (parts[0][1] === "certo" ? ", tutti certi" : ", tutti " + parts[0][2])) : parts.length ? " (" + parts.map(x => x[0] + " " + (x[0] === 1 ? x[1] : x[2])).join(", ") + ")" : "";
+      say = `${when} a ${st.n} ${n.count === 1 ? "dorme 1 treno" : "dormono " + n.count + " treni"}${kinds}.` + (deps.length ? ` Il primo riparte alle ${deps[0].t} per ${deps[0].to}.` : "");
+    } else if (n.low) say = `${when} a ${st.n} non risulta nessun treno certo o probabile: ${n.low === 1 ? "c'è solo un indizio debole" : "ci sono solo " + n.low + " indizi deboli"}, che non contiamo. Apri i dettagli per il perché.`;
+    else say = `${when} a ${st.n} non dorme nessun treno, secondo gli orari.`;
+    // a "why" question gets the reason in the spoken answer too (the first reason, in plain words)
+    if (r.why && (n.count || n.low)) {
+      const m = reasons(n).match(/<li>([\s\S]*?)<\/li>/);
+      if (m) say = say.replace(" Apri i dettagli per il perché.", "") + " Il motivo: " + plain(m[1]).replace(/^[^:]*:\s*/, "");
+    }
+    return { title: head, html: body + mappedNote(d), actions: act, say };
   }
   function trainAnswer(num, r) {
     const d = r.date || night, ed = effective(d).d, hits = [];
@@ -1799,7 +1826,8 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
       const other = Object.keys(DATA.st.reduce((m, st) => { for (const dd in st.k) for (const op in st.k[dd]) { const [p, a, dp, l] = st.k[dd][op]; if ([...p, ...(l || [])].some(x => x[0] === num || x[3] === num) || (dp || []).some(x => x[0] === num) || (a || []).some(x => x[0] === num)) m[dd] = 1; } return m; }, {})).sort();
       return { title: `Treno ${esc(num)}`, html: other.length
         ? `<p>Nella notte ${esc(nightLabel(d))} il treno ${esc(num)} non arriva in un deposito e non parte da uno: probabilmente non circola quel giorno.</p><p class="lonely">Lo trovi per esempio nelle notti: ${other.slice(0, 6).map(x => esc(fmtDay(x, { weekday: "short", day: "numeric", month: "short" }))).join(", ")}.</p>`
-        : `<p>Il treno ${esc(num)} non risulta tra i treni che finiscono la corsa la sera o la iniziano la mattina in una stazione: probabilmente è un treno di passaggio o che viaggia di giorno, oppure è di un'azienda di cui non abbiamo gli orari.</p>`, actions: [] };
+        : `<p>Il treno ${esc(num)} non risulta tra i treni che finiscono la corsa la sera o la iniziano la mattina in una stazione: probabilmente è un treno di passaggio o che viaggia di giorno, oppure è di un'azienda di cui non abbiamo gli orari.</p>`, actions: [],
+        say: other.length ? `Il treno ${num} in questa notte non dorme in nessuna stazione: probabilmente quel giorno non circola.` : `Non trovo il treno ${num} tra quelli che passano la notte in una stazione: forse è un treno di passaggio o che viaggia di giorno.` };
     }
     const li = hits.map(h => {
       const p = h.p, op = esc(h.op), st = esc(h.st.n);
@@ -1813,7 +1841,8 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
     const st0 = hits[0].st;
     return { title: `Treno ${esc(num)} · notte ${esc(nightLabel(d))}`, html: `<ul>${li.map(l => `<li>${l}</li>`).join("")}</ul>` +
       `<p class="lonely">Gli orari pubblici non dicono quale convoglio fa quale corsa: l'abbinamento tra arrivo e partenza è una stima (stessa direzione, stessa linea, stessa trazione).</p>` + mappedNote(d),
-      actions: [{ label: `Apri ${st0.n}`, fn: () => { goNight(d); pickStation(st0); } }] };
+      actions: [{ label: `Apri ${st0.n}`, fn: () => { goNight(d); pickStation(st0); } }],
+      say: `Il treno ${num} ` + plain(li[0]).replace(/^./, c => c.toLowerCase()) };
   }
   function listAnswer(r) {
     const d = r.date || night, ed = effective(d).d;
@@ -1833,7 +1862,12 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
     const actions = [];
     if (r.region) actions.push({ label: `Mostra ${r.region} sulla mappa`, fn: () => { goNight(d); if (r.op && regionAllowed(r.region)) { opFilter = r.op; $("opfilter").value = r.op; updateRegionMenu(); } setRegion(r.region); drawStations(); } });
     else if (r.op) actions.push({ label: `Mostra ${r.op} sulla mappa`, fn: () => { goNight(d); $("opfilter").value = r.op; $("opfilter").dispatchEvent(new Event("change")); } });
-    return { title: `${what[0].toUpperCase() + what.slice(1)} · ${scope} · notte ${esc(nightLabel(d))}`, html: html + mappedNote(d), actions };
+    const where = r.op && r.region ? `Per ${r.op} in ${r.region}` : r.op ? `Per ${r.op}` : r.region ? `In ${r.region}` : "In tutta Italia";
+    const trains = rows.reduce((s, x) => s + (r.level && r.level <= 2 ? 0 : x.n.count), 0);
+    const say = rows.length
+      ? `${where}, in questa notte, ${rows.length === 1 ? "c'è 1 deposito" : "ci sono " + rows.length + " " + what}${trains ? ` con ${trains} treni` : ""}. ${r.level && r.level <= 2 ? "Sono solo indizi e contano zero." : `Il più grande è ${rows[0].st.n}, con ${rows[0].n.count} ${rows[0].n.count === 1 ? "treno" : "treni"}.`}`
+      : `${where} in questa notte non trovo ${what}.`;
+    return { title: `${what[0].toUpperCase() + what.slice(1)} · ${scope} · notte ${esc(nightLabel(d))}`, html: html + mappedNote(d), actions, say };
   }
   const FAQ_LEVEL = {
     5: "Deposito certo: negli orari un treno finisce la corsa qui la sera e un treno parte da qui la mattina dopo, entro 20 ore. È il caso più sicuro (pallino pieno).",
@@ -1879,9 +1913,9 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
   function faqAnswer(f) {
     let best = null;
     for (const [rx, t, a] of FAQ) if (rx.test(f) && (!best || false)) { best = [t, a]; break; }
-    return best ? { title: esc(best[0]), html: `<p>${esc(best[1])}</p>`, actions: [] } : null;
+    return best ? { title: esc(best[0]), html: `<p>${esc(best[1])}</p>`, actions: [], say: best[1], short: true } : null;
   }
-  const HELP = { title: "Cosa puoi chiedere", html: `<ul><li><b>Foggia sabato</b> — i treni che dormono a Foggia, con il perché</li><li><b>treno 4360</b> — dove dorme e con quale treno riparte</li><li><b>depositi Puglia stanotte</b> — l'elenco della regione</li><li><b>Gargano domenica</b> · <b>Trenord domani</b> — i depositi di un'azienda</li><li><b>prima partenza Bari</b> · <b>ultimo arrivo Lecce</b> · <b>sosta più lunga Salerno</b></li><li><b>perché Bitonto</b> · <b>perché Isernia è possibile</b></li><li><b>depositi probabili Calabria</b> · <b>improbabili Ferrotramviaria</b></li><li><b>cosa vuol dire molto probabile</b> · <b>cosa sono le corse a vuoto</b> · <b>perché il sabato cambia</b></li></ul>`, actions: [] };
+  const HELP = { title: "Cosa puoi chiedere", html: `<ul><li><b>Foggia sabato</b> — i treni che dormono a Foggia, con il perché</li><li><b>treno 4360</b> — dove dorme e con quale treno riparte</li><li><b>depositi Puglia stanotte</b> — l'elenco della regione</li><li><b>Gargano domenica</b> · <b>Trenord domani</b> — i depositi di un'azienda</li><li><b>prima partenza Bari</b> · <b>ultimo arrivo Lecce</b> · <b>sosta più lunga Salerno</b></li><li><b>perché Bitonto</b> · <b>perché Isernia è possibile</b></li><li><b>depositi probabili Calabria</b> · <b>improbabili Ferrotramviaria</b></li><li><b>cosa vuol dire molto probabile</b> · <b>cosa sono le corse a vuoto</b> · <b>perché il sabato cambia</b></li></ul>`, actions: [], say: "Puoi chiedermi di una stazione, di un treno, di una regione o di un'azienda, in un giorno preciso. Oppure chiedimi perché un deposito è certo, probabile o improbabile." };
   // ctx: what the conversation is about (the open station, the last train or station asked about, the last day):
   // a question without a place or a train ("perché è certo?", "e domani?", "prima partenza") refers to it
   const GENERAL = /\b(cosa (vuol dire|significa|sono|e)|cos e|che cos|come funziona|come si|come calcol|in generale|spiega)\b/;
@@ -1895,7 +1929,9 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
     const faq = faqAnswer(r.f);
     // a follow-up ("e sabato?", "domani", "stanotte?"): only day / filler words, or starting with "e"
     const followUp = /^ e /.test(r.f) || r.f.trim().split(" ").every(w => STOP.has(w) || /^\d/.test(w) || w.length <= 2);
-    const aboutIt = !faq || followUp || r.first || r.last || r.longest || (HERE.test(r.f) && !GENERAL.test(r.f)) || (!GENERAL.test(r.f) && r.why);
+    // only a real question about it (not any unknown words) refers to the current station / train
+    const aboutIt = followUp || r.first || r.last || r.longest || r.level != null || r.date || (HERE.test(r.f) && !GENERAL.test(r.f)) || (!GENERAL.test(r.f) && r.why) ||
+      (!faq && /\b(quanti|quante|treni|treno|orari|orario|deposito|depositi|partenz\w*|arriv\w*|dorm\w*|riparte|sosta)\b/.test(r.f));
     if (!r.station && !r.train && !r.region && !r.op && (ctx.station || ctx.train) && aboutIt) {
       if (ctx.train && !ctx.station) r.train = ctx.train; else r.station = ctx.station;
     }
@@ -1954,17 +1990,31 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
     text = String(text || "").trim();
     if (!text) return;
     chatAdd("me", esc(text));
+    // small talk: greetings, thanks, who are you
+    const ft = sfold(text);
+    const talk = /^ (ciao|salve|buongiorno|buonasera|buonanotte|hey|ehi)\b/.test(ft) && ft.trim().split(" ").length <= 3
+        ? "Ciao! Sono l'assistente di SleepyTrain. Chiedimi dove dormono i treni, a che ora partono, o perché un deposito è certo o probabile."
+      : /\b(grazie|perfetto|ottimo|bravo|gentile)\b/.test(ft) && ft.trim().split(" ").length <= 4 ? "Prego! Se vuoi, chiedimi altro."
+      : /\b(chi sei|come ti chiami|cosa sai fare|cosa fai)\b/.test(ft) ? "Sono l'assistente di SleepyTrain: rispondo con i dati dell'app sui depositi notturni dei treni regionali, anche senza internet. Non invento: se un dato non c'è, te lo dico."
+      : null;
+    if (talk) { chatAdd("bot", `<div class="ans"><p class="say">${esc(talk)}</p></div>`); chatSpeak(talk); chatSuggest(); return; }
     let ans = null;
     try { ans = smartAnswer(text, chatContext()); } catch (e) { ans = null; }
     if (!ans) {
-      const div = chatAdd("bot", `<div class="ans"><div class="ans-b"><p>Non ho capito la domanda. Prova a indicare una stazione, un giorno, una regione, un'azienda o un numero di treno, oppure scegli un esempio:</p></div></div>` +
+      const sorry = "Scusa, non ho capito. Dimmi una stazione, un giorno, una regione, un'azienda o un numero di treno, oppure scegli un esempio.";
+      const div = chatAdd("bot", `<div class="ans"><p class="say">${esc(sorry)}</p></div>` +
         chatChips(["aiuto", "depositi Puglia stanotte", "treno 4360", "perché il sabato cambia"]));
       bindChips(div);
+      chatSpeak(sorry);
       return;
     }
     if (ans.ctx) chatCtx = { station: ans.ctx.station, train: ans.ctx.train, date: ans.ctx.date };
-    const div = chatAdd("bot", `<div class="ans"><div class="ans-t">${ans.title}</div><div class="ans-b">${ans.html}</div>` +
+    // the answer as a person would say it; the full explanation opens on request
+    const say = ans.say || plain(ans.html).split(/\.\s/).slice(0, 2).join(". ").replace(/\.?$/, ".");
+    const details = ans.short ? "" : `<details class="more"><summary>Dettagli e perché</summary><div class="ans-t">${ans.title}</div><div class="ans-b">${ans.html}</div></details>`;
+    const div = chatAdd("bot", `<div class="ans"><p class="say">${esc(say)}</p>${details}` +
       (ans.actions.length ? `<div class="ans-a">${ans.actions.map((a, i) => `<button type="button" class="btn ans-go" data-a="${i}">${esc(a.label)}</button>`).join("")}</div>` : "") + `</div>`);
+    chatSpeak(say);
     div.querySelectorAll("button.ans-go").forEach(b => b.onclick = () => { const a = ans.actions[+b.dataset.a]; chatToggle(false); a.fn(); });
     div.querySelectorAll("a[data-st]").forEach(a => a.onclick = (e) => { e.preventDefault(); const st = DATA.st[+a.dataset.st]; chatToggle(false); goNight(chatCtx.date || night); pickStation(st); });
     chatShowCtx();
@@ -1984,6 +2034,46 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
       setTimeout(() => { try { $("chatq").focus({ preventScroll: true }); } catch (e) { } }, 50);
     }
   }
+  // ---------- voice: the chat reads its answers aloud (Italian voice of the phone); questions can be spoken ----------
+  let chatVoice = true;
+  try { chatVoice = localStorage.getItem("chatVoice") !== "0"; } catch (e) { }
+  const canSpeak = "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
+  function voiceIcon() { $("chatvoice").textContent = chatVoice ? "🔊" : "🔇"; $("chatvoice").setAttribute("aria-pressed", String(chatVoice)); $("chatvoice").title = chatVoice ? "Voce attiva: tocca per spegnerla" : "Voce spenta: tocca per accenderla"; }
+  function chatSpeak(text) {
+    if (!canSpeak || !chatVoice || !text) return;
+    try {
+      speechSynthesis.cancel();
+      // times read as people say them: "21:58" -> "21 e 58", "05:02" -> "5 e 02"
+      const t = String(text).replace(/(\d{1,2}):(\d{2})/g, (m, h, mm) => `${+h} e ${mm}`).replace(/(\d+)h (\d{2})/g, (m, h, mm) => `${h} ore e ${+mm} minuti`);
+      const u = new SpeechSynthesisUtterance(t);
+      u.lang = "it-IT";
+      const v = speechSynthesis.getVoices().find(x => /^it/i.test(x.lang));
+      if (v) u.voice = v;
+      u.rate = 1.02;
+      speechSynthesis.speak(u);
+    } catch (e) { }
+  }
+  if (canSpeak) {
+    try { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices(); } catch (e) { }
+    voiceIcon();
+    $("chatvoice").onclick = () => { chatVoice = !chatVoice; try { localStorage.setItem("chatVoice", chatVoice ? "1" : "0"); } catch (e) { } if (!chatVoice) try { speechSynthesis.cancel(); } catch (e) { } voiceIcon(); };
+  } else $("chatvoice").hidden = true;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (SR) {
+    let rec = null;
+    $("chatmic").onclick = () => {
+      if (rec) { try { rec.stop(); } catch (e) { } return; }
+      try { speechSynthesis.cancel(); } catch (e) { }
+      rec = new SR();
+      rec.lang = "it-IT"; rec.interimResults = false; rec.maxAlternatives = 1;
+      $("chatmic").classList.add("rec"); $("chatq").placeholder = "Ti ascolto…";
+      rec.onresult = (e) => { const t = e.results[0][0].transcript; chatAsk(t); };
+      rec.onerror = (e) => { if (e.error === "network") chatAdd("bot", `<div class="ans"><p class="say">Per la domanda a voce serve internet: puoi scriverla qui sotto.</p></div>`); };
+      rec.onend = () => { rec = null; $("chatmic").classList.remove("rec"); $("chatq").placeholder = "Scrivi o tocca 🎤 per parlare…"; };
+      try { rec.start(); } catch (e) { rec = null; $("chatmic").classList.remove("rec"); }
+    };
+    $("chatq").placeholder = "Scrivi o tocca 🎤 per parlare…";
+  } else $("chatmic").hidden = true;
   $("chatbtn").onclick = () => chatToggle();
   $("chatx").onclick = () => chatToggle(false);
   $("chatform").onsubmit = (e) => { e.preventDefault(); const v = $("chatq").value; $("chatq").value = ""; chatAsk(v); };
