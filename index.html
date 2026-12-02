@@ -1495,7 +1495,7 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
   }
 
   // ---------- informazioni ----------
-  const APP_VERSION = "2.13.1";
+  const APP_VERSION = "2.13.2";
   function openInfo() {
     selected = null;
     $("win").innerHTML = `
@@ -1975,6 +1975,7 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
     return `<div class="chips-q">${list.map(t => `<button type="button" class="qchip">${esc(t)}</button>`).join("")}</div>`;
   }
   function chatSuggest() {
+    return; // clean chat: no example questions (user request)
     const c = chatContext();
     const ex = c.station ? ["perché questi depositi?", "prima partenza", "ultimo arrivo", "sosta più lunga", "e domani?"]
       : c.train ? ["dove dorme?", "e sabato?"]
@@ -2070,7 +2071,7 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
     div.querySelectorAll("button.ans-go").forEach(b => b.onclick = () => { const a = ans.actions[+b.dataset.a]; chatToggle(false); a.fn(); });
     div.querySelectorAll("a[data-st]").forEach(a => a.onclick = (e) => { e.preventDefault(); const st = DATA.st[+a.dataset.st]; chatToggle(false); goNight(chatCtx.date || night); pickStation(st); });
     // linked questions under this answer
-    const rel = relatedFor(ans);
+    const rel = [];
     if (rel.length) {
       const box = document.createElement("div");
       box.className = "rel";
@@ -2088,9 +2089,6 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
     $("chatbtn").setAttribute("aria-expanded", String(want));
     $("chatbtn").classList.toggle("on", want);
     if (want) {
-      if (!$("chatlog").children.length) {
-        chatAdd("bot", `<div class="ans"><div class="ans-t">Ciao!</div><div class="ans-b"><p>Chiedimi dei depositi notturni: una stazione, un giorno, una regione, un'azienda, un numero di treno, oppure <b>perché</b> un deposito è certo, probabile o improbabile. Rispondo con i dati di SleepyTrain, anche senza internet.</p><p class="lonely">Se è aperta la scheda di una stazione, le domande senza nome si riferiscono a quella.</p></div></div>`);
-      }
       chatShowCtx();
       chatSuggest();
       aiShowBar();
@@ -2253,7 +2251,7 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
       box.insertAdjacentHTML("beforeend", `<div class="ans-a">${ans.actions.map((a, i) => `<button type="button" class="btn ans-go" data-a="${i}">${esc(a.label)}</button>`).join("")}</div>`);
       box.querySelectorAll("button.ans-go").forEach(b => b.onclick = () => { const a = ans.actions[+b.dataset.a]; chatToggle(false); a.fn(); });
     }
-    const rel = relatedFor(ans);
+    const rel = [];
     if (rel.length) { const r = document.createElement("div"); r.className = "rel"; r.innerHTML = `<span>Domande collegate</span>` + chatChips(rel); box.appendChild(r); bindChips(r); }
     chatShowCtx();
     $("chatlog").scrollTop = $("chatlog").scrollHeight;
