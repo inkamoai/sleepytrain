@@ -1495,7 +1495,7 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
   }
 
   // ---------- informazioni ----------
-  const APP_VERSION = "2.13.3";
+  const APP_VERSION = "2.13.4";
   function openInfo() {
     selected = null;
     $("win").innerHTML = `
@@ -2105,6 +2105,19 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
   const ai = { state: "unknown", engine: null, model: null, history: [] };
   let aiOn = false;
   try { aiOn = localStorage.getItem("aiOn") === "1"; } catch (e) { }
+  let aiOffByUser = false;
+  try { aiOffByUser = localStorage.getItem("aiOn") === "0"; } catch (e) { }
+  // is the model already on the phone? (kept by WebLLM in the browser's Cache Storage, also when the app's own settings were lost)
+  async function aiCached() {
+    try {
+      if (!window.caches || !ai.model || !(await caches.has("webllm/model")) || !(await caches.has("webllm/wasm"))) return false;
+      const base = "/" + ai.model + "/resolve/main/";
+      const m = await (await caches.open("webllm/model")).keys();
+      const w = await (await caches.open("webllm/wasm")).keys();
+      return m.some(r => r.url.indexOf(base + "tensor-cache.json") >= 0) && m.filter(r => r.url.indexOf(base + "params_shard_") >= 0).length > 0
+        && w.some(r => r.url.indexOf("/" + ai.model.replace("-MLC", "")) >= 0);
+    } catch (e) { return false; }
+  }
   async function aiCheck() {
     if (ai.state !== "unknown") return ai.state;
     try {
@@ -2138,7 +2151,7 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
     if (ai.state === "ready") { aiBar(`<div class="row"><span>🧠 <b>SleepyTrain AI attiva</b> sul telefono (Qwen 3.5, anche offline)</span><button type="button" class="btn" id="aioff">Spegni</button></div>`); $("aioff").onclick = aiTurnOff; return; }
     if (ai.state === "loading") return;
     if (st === "unsupported") { aiBar(`<span class="muted">L'IA completa non è disponibile su questo telefono (${esc(ai.why)}): rispondo con la ricerca intelligente.</span>`); return; }
-    if (aiOn) { aiStart(false); return; }
+    if (aiOn || (!aiOffByUser && await aiCached())) { aiStart(false); return; }
     aiBar(`<div class="row"><span>🧠 <b>Attiva l'IA sul telefono</b>: risposte ragionate, anche offline. Scarica circa <b>1 GB</b> una volta sola, meglio in Wi-Fi.</span><button type="button" class="btn" id="aion">Attiva</button></div>`);
     $("aion").onclick = () => { if (confirm("Scaricare SleepyTrain AI (circa 1 GB)? Conviene essere in Wi-Fi. Il download avviene una volta sola.")) aiStart(true); };
   }
@@ -2158,7 +2171,7 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
         },
       });
       ai.state = "ready";
-      aiOn = true;
+      aiOn = true; aiOffByUser = false;
       try { localStorage.setItem("aiOn", "1"); } catch (e) { }
       aiShowBar();
       if (first) chatAdd("bot", `<div class="ans"><p class="say">Fatto! Da ora rispondo ragionando con l'IA sul telefono, anche senza internet. Fammi una domanda.</p></div>`);
@@ -2168,7 +2181,7 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
     }
   }
   async function aiTurnOff() {
-    aiOn = false;
+    aiOn = false; aiOffByUser = true;
     try { localStorage.setItem("aiOn", "0"); } catch (e) { }
     try { if (ai.engine) await ai.engine.unload(); } catch (e) { }
     ai.engine = null; ai.state = "available";
