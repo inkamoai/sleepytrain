@@ -658,9 +658,13 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
     const wd = new Date(d + "T12:00:00Z").getUTCDay();
     let x = d > b ? b : a;
     while (new Date(x + "T12:00:00Z").getUTCDay() !== wd) x = d > b ? addDays(x, -1) : addDays(x, 1);
-    if (x === "2026-12-08") x = d > b ? addDays(x, -7) : addDays(x, 7);
+    // a holiday, or the night before one, is not a typical night of that weekday
+    const hol = DATA.holidays || [];
+    while (hol.includes(x) || hol.includes(addDays(x, 1))) x = d > b ? addDays(x, -7) : addDays(x, 7);
     return { d: x, mapped: true };
   }
+
+  const periodText = () => `dal ${fmtDay(DATA.period[0], { day: "numeric", month: "long", year: "numeric" })} all'${fmtDay(DATA.period[1], { day: "numeric", month: "long", year: "numeric" })}`.replace(/all'(?!(8|11)\b)/, "al ");
 
   // ---------- dati ----------
   // st.k[date] = { operator: [pairs, arrOnly, depOnly] }
@@ -1490,12 +1494,12 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
       <p><strong>Come è calcolato.</strong> Per ogni stazione e per ogni azienda cerchiamo i treni che terminano la corsa la sera senza ripartire e quelli che iniziano la corsa il mattino dopo senza arrivare da un'altra stazione. Arrivi e partenze della stessa azienda sono abbinati in ordine di orario; la sosta è la differenza. È una stima: gli orari pubblici non dicono quale convoglio fa quale corsa.</p>
       <p><strong>Cinque tipi di deposito.</strong> <em>Certo</em>: arrivo la sera e partenza la mattina negli orari (pallino pieno). <em>Molto probabile</em>: prima partenza all'alba senza arrivo la sera prima. <em>Probabile</em>: la sera prima di una domenica o di un festivo il treno resta fino al primo giorno feriale, oppure stazione vicina con binari di sosta dove finiscono treni che la mattina non ripartono. <em>Possibile</em>: arrivo la sera senza nessuna partenza da qui la mattina. <em>Improbabile</em>: indizio debole, oppure stazione dove l'azienda ha binari di sosta propri (almeno 500 m) ma negli orari nessun suo treno dorme lì. I depositi non certi sono tratteggiati; possibili e improbabili contano 0 treni, e gli improbabili si possono toccare solo ingrandendo molto la mappa.</p>
       <p><strong>Depositi dedotti dai binari.</strong> I treni si spostano anche a vuoto, e questi viaggi non sono pubblicati. Quando in una stazione la sera finiscono la corsa più treni di quanti ne ripartano la mattina, o ne dormono più di quanti i suoi binari possano tenerne, cerchiamo nei dintorni (entro 30 km, sulle linee della stessa azienda) le stazioni con binari di sosta (OpenStreetMap): sono depositi <em>probabili</em> (con una stima del numero di treni) o <em>improbabili</em> se l'indizio è debole, da verificare.</p>
-      <p><strong>Fonti.</strong> Orari regionali Trenitalia (orario ufficiale NeTEx dal 21 novembre 2026, libretti PDF per i giorni prima e per Tper, TUA, SAD e TFT; periodo 14 novembre – 12 dicembre 2026); GTFS ufficiali di Trenord, EAV, ARST e Trentino Trasporti; programmi di esercizio 2026 di Ferrovie Sud Est, Ferrovie del Gargano, Ferrotramviaria e FAL dal portale open data della Regione Puglia; orari PDF della Circumetnea (dal 16 marzo 2026, solo feriali) e di Ferrovie della Calabria (Catanzaro e Cosenza, considerati dal lunedì al sabato perché l'orario non indica i giorni).</p>
+      <p><strong>Fonti.</strong> Orari regionali Trenitalia (orario ufficiale NeTEx dal 31 dicembre 2026 al 12 giugno 2027, libretti PDF in vigore dal 13 dicembre 2026 per Tper, TUA e SAD); GTFS ufficiali di Trenord, EAV, ARST e Trentino Trasporti; orari PDF in vigore dal 13 dicembre 2026 di Ferrovie Sud Est, Ferrovie del Gargano, Ferrotramviaria e SSIF Vigezzina; orario TFT prorogato fino al 10 giugno 2027; orari PDF di FAL (autunno 2026, ancora in vigore), della Circumetnea (dal 16 marzo 2026, solo feriali) e di Ferrovie della Calabria (Catanzaro e Cosenza, considerati dal lunedì al sabato perché l'orario non indica i giorni).</p>
     </div>`;
   }
 
   // ---------- informazioni ----------
-  const APP_VERSION = "2.13.4";
+  const APP_VERSION = "2.14.0";
   function openInfo() {
     selected = null;
     $("win").innerHTML = `
@@ -1511,7 +1515,7 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
         <p><strong>Cosa mostra.</strong> Per ogni città e paese, i treni che passano la notte in stazione: arrivo serale, partenza del mattino, tempo di sosta e azienda. Funziona senza connessione: tutti i dati sono dentro l'app.</p>
         <p><strong>Periodo dei dati.</strong> Orario dal ${fmtDay(DATA.period[0], { day: "numeric", month: "long" })} al ${fmtDay(DATA.period[1], { day: "numeric", month: "long", year: "numeric" })}. Fuori da questo periodo l'app mostra la notte equivalente con lo stesso giorno della settimana.</p>
         <p><strong>È una stima.</strong> Gli orari pubblici non dicono quale convoglio fa quale corsa: arrivi serali e partenze del mattino della stessa azienda sono abbinati in ordine di orario. Non usare l'app per decisioni operative o di sicurezza.</p>
-        <p><strong>Fonti degli orari.</strong> Trenitalia: orario ufficiale in formato NeTEx dal Punto di Accesso Nazionale del Ministero delle Infrastrutture e dei Trasporti (CCISS) dal 21 novembre 2026; prima di quella data e per i servizi Tper, TUA, SAD, TFT e Ferrovia Centrale Umbra, Orario Regionale Digitale (PDF). Trenord, GTFS dal portale open data di Regione Lombardia (CC BY 4.0). EAV, ARST, Trentino Trasporti: GTFS pubblicati dalle aziende. Ferrovie Sud Est, Ferrovie del Gargano, Ferrotramviaria: programmi di esercizio 2026, open data Regione Puglia (CC BY 4.0). FAL, Ferrovia Circumetnea, Ferrovie della Calabria, SSIF Vigezzina: orari PDF pubblicati dalle aziende. Non incluse perché oggi servite solo da bus sostitutivi o senza orario pubblicato: Udine–Cividale, Genova–Casella, Roma–Lido, Roma–Viterbo.</p>
+        <p><strong>Fonti degli orari.</strong> Trenitalia: orario ufficiale in formato NeTEx dal Punto di Accesso Nazionale del Ministero delle Infrastrutture e dei Trasporti (CCISS), dal 31 dicembre 2026 al 12 giugno 2027; per i servizi Tper, TUA, SAD e Ferrovia Centrale Umbra, Orario Regionale Digitale (PDF) in vigore dal 13 dicembre 2026. Trenord, GTFS dal portale open data di Regione Lombardia (CC BY 4.0). EAV, ARST, Trentino Trasporti: GTFS pubblicati dalle aziende. Ferrovie del Gargano, linea Foggia–Lucera: programma di esercizio 2026, open data Regione Puglia (CC BY 4.0). Ferrovie Sud Est, Ferrovie del Gargano, Ferrotramviaria, TFT, FAL, Ferrovia Circumetnea, Ferrovie della Calabria, SSIF Vigezzina: orari PDF pubblicati dalle aziende. Non incluse perché oggi servite solo da bus sostitutivi o senza orario pubblicato: Udine–Cividale, Genova–Casella, Roma–Lido, Roma–Viterbo.</p>
         <p><strong>Treni mostrati.</strong> Certi: un arrivo serale che non riparte più quel giorno, abbinato a una prima partenza del mattino dalla stessa stazione e della stessa azienda. Probabili (circa 80%): una prima partenza tra le 3 e le 9 senza nessun treno arrivato prima; il treno era lì nella notte, ma il suo arrivo non è negli orari pubblici (spesso arriva a vuoto da un deposito vicino).</p>
         <p><strong>Modelli dei treni.</strong> Il modello è "indicato" quando lo riporta l'azienda nei suoi dati; altrimenti è il materiale tipico di quell'azienda o linea, e quella notte potrebbe dormire un treno diverso. Sulle linee senza elettrificazione (dati OpenStreetMap) è indicato un treno diesel.</p>
         <p><strong>Foto e loghi</strong> da Wikimedia Commons. I loghi sono marchi delle rispettive aziende.<br>${(() => {
@@ -1538,7 +1542,7 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
     const e = effective(night);
     const b = $("banner");
     if (e.mapped) {
-      b.textContent = `L'orario disponibile va dal 14 novembre al 12 dicembre 2026. Per la notte scelta mostro la notte equivalente di ${fmtDay(e.d, { weekday: "long", day: "numeric", month: "long" })}.`;
+      b.textContent = `L'orario disponibile va ${periodText()}. Per la notte scelta mostro la notte equivalente di ${fmtDay(e.d, { weekday: "long", day: "numeric", month: "long" })}.`;
       b.classList.add("on");
     } else b.classList.remove("on");
     drawStations();
@@ -1702,7 +1706,9 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
     else if (/\b(oggi|stanotte|stasera|questa notte|adesso|ora)\b/.test(f)) r.date = base;
     const dm = q.match(/\b(\d{1,2})[\/.\-](\d{1,2})(?:[\/.\-](\d{2,4}))?\b/);
     if (dm) {
-      const d = +dm[1], m = +dm[2]; let y = dm[3] ? +dm[3] : (m <= 6 ? 2027 : 2026); if (y < 100) y += 2000;
+      const d = +dm[1], m = +dm[2]; const now = romeNow().date; let y = dm[3] ? +dm[3] : +now.slice(0, 4); if (y < 100) y += 2000;
+      // no year written: a date more than two months ago means next year
+      if (!dm[3] && `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}` < addDays(now, -60)) y += 1;
       if (d >= 1 && d <= 31 && m >= 1 && m <= 12) r.date = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
     }
     WDN.forEach((w, i) => {
@@ -1729,7 +1735,7 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
     return r;
   }
   const nightLabel = (d) => `${fmtDay(d, { weekday: "short", day: "numeric", month: "short" })} → ${fmtDay(addDays(d, 1), { weekday: "short", day: "numeric", month: "short" })}`;
-  const mappedNote = (d) => effective(d).mapped ? `<p class="lonely">Questa data è fuori dal periodo degli orari (14 novembre – 12 dicembre 2026): uso la stessa notte della settimana dentro il periodo.</p>` : "";
+  const mappedNote = (d) => effective(d).mapped ? `<p class="lonely">Questa data è fuori dal periodo degli orari (${periodText()}): uso la stessa notte della settimana dentro il periodo.</p>` : "";
   const tnum = (n) => n && n !== "—" ? `il treno ${esc(n)}` : "un treno";
   const lvName = (l) => "deposito " + LV[l].n;
   const nt = (c) => c + (c === 1 ? " treno" : " treni");
@@ -1889,7 +1895,7 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
   // questions and answers on every part of the app
   const FAQ = [
     [/cos e un deposito|cosa e un deposito|deposito notturno|cosa sono i depositi|cos e sleepytrain|a cosa serve (l app|sleepytrain)/, "Cos'è un deposito notturno", "È la stazione dove un treno regionale passa la notte: la sera finisce l'ultima corsa e la mattina dopo riparte con la prima. SleepyTrain mostra, per ogni notte, dove dormono i treni in Italia, quanti sono, gli orari di arrivo e di partenza, la sosta, l'azienda e il tipo di treno."],
-    [/come (calcol|si calcola|funziona)|come fate|metodo|da dove (vengono|prendete)|fonti|dati (vengono|presi)/, "Come sono calcolati i depositi", "Per ogni stazione e ogni azienda cerco negli orari pubblici i treni che la sera finiscono la corsa lì senza ripartire, e quelli che la mattina dopo iniziano la corsa lì senza essere arrivati da un'altra stazione. Arrivi e partenze vengono abbinati, e la differenza di orario è la sosta. Fonti: orario ufficiale Trenitalia (Punto di Accesso Nazionale del Ministero), GTFS di Trenord, EAV, ARST e Trentino Trasporti, open data della Regione Puglia (FSE, Gargano, Ferrotramviaria), orari PDF per le altre aziende."],
+    [/come (calcol|si calcola|funziona)|come fate|metodo|da dove (vengono|prendete)|fonti|dati (vengono|presi)/, "Come sono calcolati i depositi", "Per ogni stazione e ogni azienda cerco negli orari pubblici i treni che la sera finiscono la corsa lì senza ripartire, e quelli che la mattina dopo iniziano la corsa lì senza essere arrivati da un'altra stazione. Arrivi e partenze vengono abbinati, e la differenza di orario è la sosta. Fonti: orario ufficiale Trenitalia (Punto di Accesso Nazionale del Ministero), GTFS di Trenord, EAV, ARST e Trentino Trasporti, orari PDF delle aziende per tutte le altre (FSE, Gargano, Ferrotramviaria, FAL e le ferrovie minori)."],
     [/\bcert/, "Deposito certo", FAQ_LEVEL[5]],
     [/molto probabil/, "Deposito molto probabile", FAQ_LEVEL[4]],
     [/improbabil/, "Deposito improbabile", FAQ_LEVEL[1]],
@@ -1906,11 +1912,11 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
     [/diesel|elettrific|non elettrificata|trazione/, "Linee non elettrificate", "Se un treno parte o arriva in una stazione raggiunta solo da binari senza linea elettrica (dati OpenStreetMap), viaggia con un treno diesel: l'app lo segnala con 'linea non elettrificata' e mostra un modello diesel."],
     [/guarda deposito|satellit|foto aerea|mappa del deposito|binari di sosta/, "Guarda deposito e binari di sosta", "Il tasto 'Guarda deposito' apre la mappa della stazione con i binari di sosta in arancione, i binari di corsa e i marciapiedi (OpenStreetMap, funziona anche offline). Con internet puoi passare alla foto aerea delle ortofoto regionali, che si fa più nitida ingrandendo."],
     [/binari di sosta|openstreetmap|500 m|dedott|scal/, "Depositi dedotti dai binari", "Quando in una stazione la sera finiscono più treni di quanti ne ripartano la mattina, o ne dormono più di quanti i suoi binari possano tenerne, cerco entro 30 km, sulle linee della stessa azienda, le stazioni con binari di sosta propri: diventano depositi probabili, con una stima dei treni. Le stazioni con binari di sosta propri (almeno 500 m) ma senza treni negli orari diventano depositi improbabili."],
-    [/12 dicembre|dopo il 12|cambio orario|13 dicembre|periodo|futur|gennaio|2027/, "Le date coperte", "Gli orari coprono dal 14 novembre al 12 dicembre 2026. Il 13 dicembre entra in vigore il nuovo orario: per una data successiva l'app mostra la notte dello stesso giorno della settimana dentro il periodo, come stima. I dati verranno aggiornati quando le aziende pubblicheranno i nuovi orari."],
+    [/fino a quando|fino a che (data|giorno)|orari?.{0,12}(valgono|valid|scad|aggiornat)|(valgono|valid|scad|aggiornat).{0,14}orari|12 giugno|dopo il 12|cambio orario|13 giugno|periodo|futur|2027/, "Le date coperte", "Gli orari coprono le notti dal 31 dicembre 2026 all'11 giugno 2027, giorno per giorno. Il 13 giugno 2027 entra in vigore l'orario estivo: per una data successiva l'app mostra la notte dello stesso giorno della settimana dentro il periodo, come stima. I dati verranno aggiornati quando le aziende pubblicheranno i nuovi orari."],
     [/aggiorn|nuova versione/, "Gli aggiornamenti", "Quando aggiorno SleepyTrain, la nuova versione arriva da sola la prima volta che apri l'app con internet. Non serve reinstallare niente."],
     [/offline|senza internet|connessione/, "Senza internet", "Dopo la prima apertura con internet l'app è salvata sul telefono e funziona anche offline: mappa, orari, depositi, schede e la mappa 'Guarda deposito'. Serve internet solo per la foto aerea e per ricevere gli aggiornamenti."],
     [/install|schermata home|scaricare|aggiungere al telefono|iphone|android/, "Mettere l'app sul telefono", "iPhone: apri il link con Safari, tocca Condividi e poi 'Aggiungi alla schermata Home'. Android: apri il link con Chrome, menu ⋮ e 'Aggiungi a schermata Home' (o 'Installa app'). Si apre a schermo intero come un'app."],
-    [/trenitalia|orario ufficiale|netex|ministero/, "Orari Trenitalia", "Dal 21 novembre 2026 i treni Trenitalia vengono dall'orario ufficiale pubblicato dal Ministero (formato NeTEx, Punto di Accesso Nazionale), con orari e giorni esatti. Prima di quella data, e per i treni che il file ufficiale non contiene, valgono i libretti regionali in PDF."],
+    [/trenitalia|orario ufficiale|netex|ministero/, "Orari Trenitalia", "I treni Trenitalia vengono dall'orario ufficiale pubblicato dal Ministero (formato NeTEx, Punto di Accesso Nazionale), con orari e giorni esatti dal 31 dicembre 2026 al 12 giugno 2027. Per i treni che il file ufficiale non contiene valgono i libretti regionali in PDF."],
     [/altre aziende|binari rfi|attribuit|gargano a foggia/, "Treni di altre aziende sui binari RFI", "I libretti Trenitalia stampano anche i treni di altre aziende dove viaggiano su binari RFI (per esempio Ferrovie del Gargano tra Foggia e San Severo). L'app li riconosce da numero, stazione e orario e li assegna alla loro azienda, così non vengono contati due volte."],
     [/non compare|non vedo|manca la stazione|non trovo|nascost/, "Perché una stazione non compare", "Una stazione compare solo se in quella notte ha treni in deposito (o indizi possibili o improbabili). Nella vista Italia si vedono le città principali: le altre compaiono aprendo la regione o ingrandendo. I depositi improbabili compaiono come puntini quasi trasparenti e si possono toccare solo ingrandendo molto. Prova anche a cercarla qui per nome."],
     [/toccare|cliccare|non si apre|selezionabil/, "Perché alcuni punti non si aprono", "I depositi improbabili si possono toccare solo quando la mappa mostra circa 60 km o meno, per non confonderli con quelli reali. Si aprono comunque dall'elenco 'Depositi non certi' nel pannello o cercandoli qui."],
@@ -2259,7 +2265,15 @@ h3 { margin: 0 0 6px; font-family: var(--f-display); font-size: 18px; font-weigh
   $("chatform").onsubmit = (e) => { e.preventDefault(); const v = $("chatq").value; $("chatq").value = ""; chatAsk(v); };
 
   // ---------- avvio ----------
+  const nextDay = {};
   (window.__DATA ? Promise.resolve(window.__DATA) : fetch("data.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })).then(d => {
+    // each station keeps its different nights once (u) and which one applies on each day of the period (i): rebuild st.k[date]
+    for (const s of d.st) if (!s.k) {
+      s.k = {};
+      let x = d.period[0];
+      for (const n of s.i) { if (n >= 0) s.k[x] = s.u[n]; x = nextDay[x] || (nextDay[x] = addDays(x, 1)); }
+      delete s.i; delete s.u;
+    }
     DATA = d;
     $("loading").remove();
     const present = new Set(); d.st.forEach(s => Object.values(s.k).forEach(n => Object.keys(n).forEach(op => present.add(op))));
